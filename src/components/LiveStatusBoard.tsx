@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MapPin, Plug } from 'lucide-react';
-import { PASSPORT_SPOTS, STATUS_OPTIONS, formatRelativeTime } from '../catalog/spots';
+import { LIVE_CHECKIN_SPOTS, STATUS_OPTIONS, formatRelativeTime } from '../catalog/spots';
 import type { PostCampus, SpotStatusKind, SpotStatusSummary } from '../types';
 
 interface LiveStatusBoardProps {
@@ -24,7 +24,7 @@ export default function LiveStatusBoard({ statuses, onCheckIn }: LiveStatusBoard
   const statusMap = new Map(statuses.map((s) => [s.spotKey, s]));
 
   const rows = FEATURED_KEYS.map((key) => {
-    const meta = PASSPORT_SPOTS.find((p) => p.spotKey === key)!;
+    const meta = LIVE_CHECKIN_SPOTS.find((p) => p.spotKey === key)!;
     const summary = statusMap.get(key) || null;
     return { meta, summary };
   });
@@ -56,7 +56,7 @@ export default function LiveStatusBoard({ statuses, onCheckIn }: LiveStatusBoard
           </h3>
         </div>
         <p className="text-xs text-[#6B625B]">
-          One tap updates everyone &amp; stamps your Coffee Passport.
+          One tap updates live crowd &amp; outlet status for everyone.
         </p>
       </div>
 

@@ -1,4 +1,4 @@
-export type NavTab = 'discover' | 'study' | 'matcher' | 'passport';
+export type NavTab = 'discover' | 'study' | 'matcher' | 'passport' | 'announcements';
 
 export type PostCategory = 'Study Spots' | 'Coffee Corner' | 'Meal Hacks' | 'Weekly Prompt';
 
@@ -166,6 +166,8 @@ export interface PassportStampEntry {
   firstVisitedAt: string;
   lastVisitedAt: string;
   source: 'checkin' | 'drink' | 'manual';
+  proofImage?: string;
+  proofNote?: string;
 }
 
 export interface SavedSpotOrder {
@@ -207,6 +209,55 @@ export interface AdminMemberSummary {
   createdAt: string;
 }
 
+export interface PublicStudentProfile {
+  username: string;
+  campus: ProfileCampus;
+  major: string;
+  battleTeam: string;
+  bio: string;
+  avatar: AvatarKey;
+  postCount: number;
+  stamps: PassportStampEntry[];
+  unlockStats: CharacterUnlockStats;
+  weeklyStreak: WeeklyStreakState;
+  createdAt: string;
+}
+
+export interface AdminStampProofRecord {
+  userId: string;
+  username: string;
+  userAvatar: AvatarKey;
+  spotKey: string;
+  visitCount: number;
+  proofImage: string;
+  proofNote: string;
+  lastVisitedAt: string;
+}
+
+export interface PostReportRecord {
+  id: string;
+  postId: string;
+  postLocation: string;
+  postAuthor: string;
+  reporterUsername: string;
+  reason: string;
+  createdAt: string;
+}
+
+export type AnnouncementCategory = 'winner' | 'event' | 'update';
+
+export interface PublicAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  category: AnnouncementCategory;
+  eventDate?: string;
+  eventLocation?: string;
+  image?: string;
+  pinned?: boolean;
+  createdAt: string;
+}
+
 export interface AdminAnnouncementRecord {
   id: string;
   title: string;
@@ -214,6 +265,12 @@ export interface AdminAnnouncementRecord {
   targetType: 'all' | 'user';
   targetUsername: string | null;
   recipientCount: number;
+  category?: AnnouncementCategory;
+  eventDate?: string;
+  eventLocation?: string;
+  image?: string;
+  pinned?: boolean;
+  isPublic?: boolean;
   createdAt: string;
 }
 

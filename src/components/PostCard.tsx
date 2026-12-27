@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   ExternalLink,
+  Flag,
   Heart,
   MessageSquare,
   Pencil,
@@ -31,6 +32,8 @@ interface PostCardProps {
     status: SpotStatusKind;
   }) => Promise<void>;
   onRequestAuth: () => void;
+  onViewProfile?: (username: string) => void;
+  onReport?: (postId: string, reason?: string) => Promise<void>;
 }
 
 export default function PostCard({
@@ -44,7 +47,12 @@ export default function PostCard({
   onDeleteComment,
   onCheckIn,
   onRequestAuth,
+  onViewProfile,
+  onReport,
 }: PostCardProps) {
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reporting, setReporting] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(post.comments.length > 0);
   const [commentText, setCommentText] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
@@ -145,29 +153,98 @@ export default function PostCard({
               )}
             </div>
 
-            {canManage && (
-              <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {canManage ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(post)}
+                    aria-label="Edit post"
+                    title="Edit post"
+                    className="p-1.5 rounded-md text-[#6B625B] hover:text-[#1F1A17] hover:bg-[#F3F1EC] transition-colors"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(post.id)}
+                    aria-label="Delete post"
+                    title="Delete post"
+                    className="p-1.5 rounded-md text-[#6B625B] hover:text-[#7F411E] hover:bg-[#FBF4EF] transition-colors"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </>
+              ) : (
+                onReport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!currentUser) {
+                        onRequestAuth();
+                        return;
+                      }
+                      setReportOpen((prev) => !prev);
+                    }}
+                    aria-label="Report post"
+                    title="Report post"
+                    className={`p-1.5 rounded-md transition-colors ${
+                      reportOpen
+                        ? 'text-[#9C422B] bg-[#FCF1EE]'
+                        : 'text-[#A0978E] hover:text-[#9C422B] hover:bg-[#FCF1EE]'
+                    }`}
+                  >
+                    <Flag size={13} />
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+
+          {reportOpen && onReport && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReporting(true);
+                try {
+                  await onReport(post.id, reportReason.trim() || undefined);
+                  setReportOpen(false);
+                  setReportReason('');
+                } finally {
+                  setReporting(false);
+                }
+              }}
+              className="rounded-xl bg-[#FCF1EE]/70 border border-[#F0CBC2] p-3 space-y-2"
+            >
+              <p className="text-[11px] font-semibold text-[#873720]">
+                Flag this post for moderators
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                  placeholder="Optional reason (spam, fake info, etc.)"
+                  className="flex-1 bg-white border border-[#E5CFC9] rounded-lg px-2.5 py-1.5 text-[11px] text-[#1F1A17] placeholder:text-[#9A918A]"
+                />
                 <button
-                  type="button"
-                  onClick={() => onEdit(post)}
-                  aria-label="Edit post"
-                  title="Edit post"
-                  className="p-1.5 rounded-md text-[#6B625B] hover:text-[#1F1A17] hover:bg-[#F3F1EC] transition-colors"
+                  type="submit"
+                  disabled={reporting}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#9C422B] hover:bg-[#7F3421] disabled:opacity-60 text-white text-[11px] font-semibold shrink-0"
                 >
-                  <Pencil size={14} />
+                  {reporting ? '...' : 'Report'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDelete(post.id)}
-                  aria-label="Delete post"
-                  title="Delete post"
-                  className="p-1.5 rounded-md text-[#6B625B] hover:text-[#7F411E] hover:bg-[#FBF4EF] transition-colors"
+                  onClick={() => setReportOpen(false)}
+                  className="px-2 py-1.5 rounded-lg text-[11px] text-[#6B625B] hover:text-[#1F1A17] shrink-0"
                 >
-                  <Trash2 size={14} />
+                  Cancel
                 </button>
               </div>
-            )}
-          </div>
+            </form>
+          )}
 
           <h3 className="font-serif text-xl font-semibold text-[#1F1A17] leading-snug">
             {post.location}
@@ -228,13 +305,19 @@ export default function PostCard({
 
           {/* Author & Maps line */}
           <div className="flex items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => onViewProfile?.(post.author)}
+              className="group flex items-center gap-2.5 min-w-0 text-left rounded-lg hover:bg-[#FAF6F0] pr-2 -ml-1 pl-1 py-0.5 transition-colors"
+            >
               <AvatarBadge avatar={post.authorAvatar} size="sm" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#1F1A17] truncate">{post.author}</p>
+                <p className="text-xs font-semibold text-[#1F1A17] group-hover:text-[#3F5E3A] group-hover:underline truncate">
+                  {post.author}
+                </p>
                 <p className="text-[11px] text-[#6B625B] truncate">{post.authorCampus}</p>
               </div>
-            </div>
+            </button>
 
             <a
               href={mapsHref}

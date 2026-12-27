@@ -2,16 +2,6 @@ import type { PassportSpotMeta, SpotStatusKind } from '../types';
 
 export const PASSPORT_SPOTS: PassportSpotMeta[] = [
   {
-    spotKey: 'jpl-3rd-floor',
-    name: 'JPL 3rd Floor',
-    venue: 'John Peace Library Quiet Zone',
-    campus: 'Main Campus',
-    kind: 'study',
-    stampMotif: 'library',
-    stampColor: '#2C4B52',
-    hint: 'Quiet study tables by the arched windows with outlets for long sessions.',
-  },
-  {
     spotKey: 'java-hut-jpl',
     name: 'Union Perk',
     venue: 'Student Union 1st Floor · by Rowdy Store',
@@ -62,16 +52,6 @@ export const PASSPORT_SPOTS: PassportSpotMeta[] = [
     hint: 'Quick drip coffee, cold brew, espresso & organic teas right between classes.',
   },
   {
-    spotKey: 'roadrunner-cafe',
-    name: 'Rising Roll Gourmet Café',
-    venue: 'Student Union Food Court',
-    campus: 'Main Campus',
-    kind: 'dining',
-    stampMotif: 'croissant',
-    stampColor: '#9C542B',
-    hint: 'Serves a full Starbucks coffee menu alongside breakfast sandwiches & gourmet lunches.',
-  },
-  {
     spotKey: 'local-roastery',
     name: 'Local Roastery',
     venue: 'Off-Campus San Antonio Spot',
@@ -81,6 +61,20 @@ export const PASSPORT_SPOTS: PassportSpotMeta[] = [
     stampColor: '#5B4B7D',
     hint: 'Share your favorite off-campus cafe find when you need a weekend study change.',
   },
+];
+
+export const LIVE_CHECKIN_SPOTS: PassportSpotMeta[] = [
+  {
+    spotKey: 'jpl-3rd-floor',
+    name: 'JPL 3rd Floor',
+    venue: 'John Peace Library Quiet Zone',
+    campus: 'Main Campus',
+    kind: 'study',
+    stampMotif: 'library',
+    stampColor: '#2C4B52',
+    hint: 'Quiet study tables by the arched windows with outlets for long sessions.',
+  },
+  ...PASSPORT_SPOTS,
 ];
 
 export const BATTLE_TEAMS: { name: string; category: 'Major'; color: string }[] = [

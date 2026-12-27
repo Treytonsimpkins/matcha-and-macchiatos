@@ -256,6 +256,205 @@
   animation: pack-unwrap 460ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ==========================================
+   COFFEE PASSPORT 3D BOOKLET & STAMP FX
+   ========================================== */
+@keyframes passport-book-open {
+  0% {
+    opacity: 0.65;
+    transform: perspective(1600px) rotateY(-18deg) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(1600px) rotateY(3deg) scale(1.008);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1600px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes passport-cover-close {
+  0% {
+    opacity: 0.7;
+    transform: perspective(1400px) rotateY(20deg) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes passport-page-flip-next {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: rotateY(-88deg);
+    opacity: 0.85;
+  }
+  55% {
+    transform: rotateY(-92deg);
+    opacity: 0.85;
+  }
+  100% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes passport-page-flip-prev {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: rotateY(88deg);
+    opacity: 0.85;
+  }
+  55% {
+    transform: rotateY(92deg);
+    opacity: 0.85;
+  }
+  100% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes passport-page-sweep {
+  0% {
+    transform: translateX(0%) skewY(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  55% {
+    transform: translateX(-50%) skewY(-1deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(-105%) skewY(0deg);
+    opacity: 0;
+  }
+}
+
+@keyframes passport-stamp-slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.15) rotate(-18deg) translateY(-18px);
+    filter: blur(1.5px);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(0.9) rotate(var(--stamp-tilt, -4deg)) translateY(2px);
+    filter: blur(0px);
+  }
+  72% {
+    transform: scale(1.06) rotate(var(--stamp-tilt, -4deg)) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--stamp-tilt, -4deg)) translateY(0px);
+  }
+}
+
+@keyframes passport-ink-ring {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes passport-ink-puff {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--ix, 0px)), calc(-50% + var(--iy, 0px))) scale(1.2);
+  }
+}
+
+@keyframes passport-foil-shine {
+  0% {
+    background-position: -150% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.passport-perspective {
+  perspective: 1800px;
+}
+
+.passport-leaf {
+  transform-style: preserve-3d;
+  transform-origin: center center;
+}
+
+.animate-passport-open {
+  animation: passport-book-open 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: left center;
+}
+
+.animate-passport-close {
+  animation: passport-cover-close 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-page-flip-next {
+  animation: passport-page-flip-next 620ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.animate-page-flip-prev {
+  animation: passport-page-flip-prev 620ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.animate-page-sweep {
+  animation: passport-page-sweep 620ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.animate-stamp-slam {
+  animation: passport-stamp-slam 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ink-ring {
+  animation: passport-ink-ring 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ink-puff {
+  animation: passport-ink-puff 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.passport-gold-foil {
+  background: linear-gradient(
+    110deg,
+    #b78e3e 0%,
+    #e9cf8a 26%,
+    #fff0be 48%,
+    #d2aa58 70%,
+    #a97e2f 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: passport-foil-shine 6s ease-in-out infinite;
+}
+
+.passport-seal-foil {
+  background: radial-gradient(circle at 30% 28%, #f8e6ad 0%, #dfc071 48%, #b9903d 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.7), 0 2px 6px rgba(133, 99, 29, 0.25);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

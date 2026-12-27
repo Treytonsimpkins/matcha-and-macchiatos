@@ -135,14 +135,17 @@ export default function PostModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1F1A17]/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#1F1A17]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="post-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-white border border-[#E5E2DC] rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-xl my-8 space-y-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
+      <div className="bg-white border border-[#E5E2DC] rounded-2xl max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-xl">
+        <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-7 pt-5 sm:pt-6 pb-4 border-b border-[#EFECE6] bg-white">
+          <div className="min-w-0">
             <h2 id="post-modal-title" className="font-serif text-2xl font-semibold text-[#1F1A17]">
               {editingPost ? 'Edit Community Post' : 'Share a Spot or Brew'}
             </h2>
@@ -161,6 +164,8 @@ export default function PostModal({
             <X size={18} />
           </button>
         </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-5 space-y-5">
 
         {!user && !editingPost ? (
           <div className="space-y-4 py-2">
@@ -467,6 +472,7 @@ export default function PostModal({
             </div>
           </form>
         )}
+        </div>
       </div>
     </div>
   );

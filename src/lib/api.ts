@@ -1,7 +1,9 @@
 import type {
   AdminAnnouncementRecord,
   AdminMemberSummary,
+  AdminStampProofRecord,
   AdminStatus,
+  AnnouncementCategory,
   AvatarKey,
   CafeProgressState,
   CampusBattlesState,
@@ -13,7 +15,10 @@ import type {
   PassportStampEntry,
   PostCampus,
   PostCategory,
+  PostReportRecord,
   ProfileCampus,
+  PublicAnnouncement,
+  PublicStudentProfile,
   SavedDrinkEntry,
   SavedSpotOrder,
   SpotStatusKind,
@@ -175,6 +180,95 @@ export async function deleteAdminAnnouncement(id: string): Promise<{
 }> {
   return apiRequest(`/api/admin/announcements/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+  });
+}
+
+export async function fetchStudentProfile(
+  username: string
+): Promise<{ profile: PublicStudentProfile }> {
+  return apiRequest(`/api/users/${encodeURIComponent(username)}/profile`);
+}
+
+export async function fetchAdminStampProofs(): Promise<{ proofs: AdminStampProofRecord[] }> {
+  return apiRequest('/api/admin/stamps');
+}
+
+export async function deleteAdminStampProof(
+  userId: string,
+  spotKey: string
+): Promise<{ removed: boolean }> {
+  return apiRequest(
+    `/api/admin/stamps/${encodeURIComponent(userId)}/${encodeURIComponent(spotKey)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function resetMemberPassword(
+  userId: string,
+  newPassword: string
+): Promise<{ ok: boolean; username: string }> {
+  return apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify({ newPassword }),
+  });
+}
+
+export async function reportPost(
+  postId: string,
+  reason?: string
+): Promise<{ reportId?: string; alreadyReported?: boolean }> {
+  return apiRequest(`/api/posts/${encodeURIComponent(postId)}/report`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function fetchAdminReports(): Promise<{ reports: PostReportRecord[] }> {
+  return apiRequest('/api/admin/reports');
+}
+
+export async function dismissAdminReport(id: string): Promise<{ removed: boolean }> {
+  return apiRequest(`/api/admin/reports/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// ==========================================
+// PUBLIC ANNOUNCEMENTS & EVENTS
+// ==========================================
+export async function fetchAnnouncements(): Promise<{
+  announcements: PublicAnnouncement[];
+}> {
+  return apiRequest('/api/announcements');
+}
+
+export async function createAnnouncement(payload: {
+  title: string;
+  message: string;
+  category: AnnouncementCategory;
+  eventDate?: string;
+  eventLocation?: string;
+  image?: string;
+  pinned?: boolean;
+  notifyMembers?: boolean;
+}): Promise<{
+  announcement: PublicAnnouncement;
+  announcements: PublicAnnouncement[];
+  notifiedCount: number;
+}> {
+  return apiRequest('/api/announcements', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleAnnouncementPin(
+  id: string,
+  pinned: boolean
+): Promise<{ announcements: PublicAnnouncement[] }> {
+  return apiRequest(`/api/announcements/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ pinned }),
   });
 }
 
@@ -413,7 +507,11 @@ export async function fetchPassportStamps(): Promise<{
   return apiRequest('/api/passport');
 }
 
-export async function stampPassportSpot(spotKey: string): Promise<{
+export async function stampPassportSpot(
+  spotKey: string,
+  proofImage: string,
+  proofNote?: string
+): Promise<{
   stamps: PassportStampEntry[];
   earnedStamp: PassportStampEntry;
   isNew: boolean;
@@ -422,7 +520,7 @@ export async function stampPassportSpot(spotKey: string): Promise<{
 }> {
   return apiRequest('/api/passport/stamp', {
     method: 'POST',
-    body: JSON.stringify({ spotKey }),
+    body: JSON.stringify({ spotKey, proofImage, proofNote }),
   });
 }
 

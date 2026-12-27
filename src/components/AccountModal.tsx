@@ -22,12 +22,15 @@ import type {
   AdminStatus,
   AvatarKey,
   CharacterUnlockStats,
+  PassportStampEntry,
   ProfileCampus,
   StudentUser,
   UserNotification,
+  WeeklyStreakState,
 } from '../types';
 import AdminContactPanel from './AdminContactPanel';
 import AvatarBadge, { AvatarIcon } from './AvatarBadge';
+import ProfilePassportCard from './ProfilePassportCard';
 
 interface AccountModalProps {
   isOpen: boolean;
@@ -37,6 +40,8 @@ interface AccountModalProps {
   userPostCount: number;
   savedDrinkCount: number;
   unlockStats: CharacterUnlockStats;
+  stamps: PassportStampEntry[];
+  weeklyStreak?: WeeklyStreakState;
   notifications: UserNotification[];
   onClose: () => void;
   onAuthChange: (user: StudentUser | null, isAdmin: boolean) => void;
@@ -45,6 +50,7 @@ interface AccountModalProps {
   onMarkAllRead: () => void;
   onRefreshNotifications?: () => void;
   onOpen3DViewer: (key: import('../types').CharacterKey) => void;
+  onOpenPassport: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -56,6 +62,8 @@ export default function AccountModal({
   userPostCount,
   savedDrinkCount,
   unlockStats,
+  stamps,
+  weeklyStreak,
   notifications,
   onClose,
   onAuthChange,
@@ -64,6 +72,7 @@ export default function AccountModal({
   onMarkAllRead,
   onRefreshNotifications,
   onOpen3DViewer,
+  onOpenPassport,
   onNotify,
 }: AccountModalProps) {
   const stampCount = unlockStats.stampCount;
@@ -123,6 +132,15 @@ export default function AccountModal({
       setSection('signup');
     }
   }, [isOpen, initialView, user]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -274,126 +292,134 @@ export default function AccountModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1F1A17]/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#1F1A17]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        className={`bg-white border border-[#E5E2DC] rounded-2xl w-full p-6 sm:p-8 shadow-xl my-8 space-y-6 transition-all ${
+        className={`bg-white border border-[#E5E2DC] rounded-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-xl transition-all ${
           section === 'admin' && adminStatus.isAdmin ? 'max-w-lg' : 'max-w-md'
         }`}
       >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="account-modal-title" className="font-serif text-2xl font-semibold text-[#1F1A17]">
-              {section === 'admin'
-                ? 'Moderator Access'
-                : section === 'inbox'
-                  ? 'Replies & Activity'
-                  : user
-                    ? 'Student Profile'
-                    : 'Student Account'}
-            </h2>
-            <p className="text-xs text-[#6B625B] mt-1">
-              {section === 'admin'
-                ? 'Manage community posts and contact members directly.'
-                : section === 'inbox'
-                  ? 'Announcements and replies from the community.'
-                  : 'Sync your Daily 5, Want to Try list, and Coffee Passport stamps.'}
-            </p>
+        {/* Pinned Header + Tabs so X button is always visible */}
+        <div className="shrink-0 px-5 sm:px-7 pt-5 sm:pt-6 pb-4 border-b border-[#EFECE6] bg-white space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 id="account-modal-title" className="font-serif text-2xl font-semibold text-[#1F1A17]">
+                {section === 'admin'
+                  ? 'Moderator Access'
+                  : section === 'inbox'
+                    ? 'Replies & Activity'
+                    : user
+                      ? 'Student Profile'
+                      : 'Student Account'}
+              </h2>
+              <p className="text-xs text-[#6B625B] mt-1">
+                {section === 'admin'
+                  ? 'Manage community posts and contact members directly.'
+                  : section === 'inbox'
+                    ? 'Announcements and replies from the community.'
+                    : 'Sync your Daily 5, Want to Try list, and Coffee Passport stamps.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="w-9 h-9 rounded-lg border border-[#E5E2DC] flex items-center justify-center text-[#6B625B] hover:text-[#1F1A17] hover:bg-[#F3F1EC] transition-colors shrink-0"
+            >
+              <X size={18} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-9 h-9 rounded-lg border border-[#E5E2DC] flex items-center justify-center text-[#6B625B] hover:text-[#1F1A17] hover:bg-[#F3F1EC] transition-colors shrink-0"
-          >
-            <X size={18} />
-          </button>
+
+          {/* Navigation Switcher */}
+          <div className="flex items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setSection('profile');
+                  }}
+                  className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    section === 'profile'
+                      ? 'bg-white text-[#1F1A17] shadow-xs'
+                      : 'text-[#6B625B] hover:text-[#1F1A17]'
+                  }`}
+                >
+                  Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setSection('inbox');
+                  }}
+                  className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                    section === 'inbox'
+                      ? 'bg-white text-[#1F1A17] shadow-xs'
+                      : 'text-[#6B625B] hover:text-[#1F1A17]'
+                  }`}
+                >
+                  Inbox{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setSection('signup');
+                  }}
+                  className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    section === 'signup'
+                      ? 'bg-white text-[#1F1A17] shadow-xs'
+                      : 'text-[#6B625B] hover:text-[#1F1A17]'
+                  }`}
+                >
+                  Create Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setSection('login');
+                  }}
+                  className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    section === 'login'
+                      ? 'bg-white text-[#1F1A17] shadow-xs'
+                      : 'text-[#6B625B] hover:text-[#1F1A17]'
+                  }`}
+                >
+                  Sign In
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setSection('admin');
+              }}
+              className={`py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                section === 'admin'
+                  ? 'bg-white text-[#1F1A17] shadow-xs'
+                  : 'text-[#6B625B] hover:text-[#1F1A17]'
+              }`}
+            >
+              Moderator
+            </button>
+          </div>
         </div>
 
-        {/* Navigation Switcher */}
-        <div className="flex items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
-          {user ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setError('');
-                  setSection('profile');
-                }}
-                className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  section === 'profile'
-                    ? 'bg-white text-[#1F1A17] shadow-xs'
-                    : 'text-[#6B625B] hover:text-[#1F1A17]'
-                }`}
-              >
-                Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setError('');
-                  setSection('inbox');
-                }}
-                className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
-                  section === 'inbox'
-                    ? 'bg-white text-[#1F1A17] shadow-xs'
-                    : 'text-[#6B625B] hover:text-[#1F1A17]'
-                }`}
-              >
-                Inbox{unreadCount > 0 ? ` (${unreadCount})` : ''}
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setError('');
-                  setSection('signup');
-                }}
-                className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  section === 'signup'
-                    ? 'bg-white text-[#1F1A17] shadow-xs'
-                    : 'text-[#6B625B] hover:text-[#1F1A17]'
-                }`}
-              >
-                Create Account
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setError('');
-                  setSection('login');
-                }}
-                className={`flex-1 py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  section === 'login'
-                    ? 'bg-white text-[#1F1A17] shadow-xs'
-                    : 'text-[#6B625B] hover:text-[#1F1A17]'
-                }`}
-              >
-                Sign In
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setError('');
-              setSection('admin');
-            }}
-            className={`py-2 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-              section === 'admin'
-                ? 'bg-white text-[#1F1A17] shadow-xs'
-                : 'text-[#6B625B] hover:text-[#1F1A17]'
-            }`}
-          >
-            Moderator
-          </button>
-        </div>
-
+        {/* Scrollable Modal Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-5 space-y-5">
         {error && (
           <div className="p-3 rounded-lg bg-[#FBF4EF] border border-[#EBD1BF] text-xs font-medium text-[#7F411E]">
             {error}
@@ -745,6 +771,13 @@ export default function AccountModal({
               </button>
             </div>
 
+            <ProfilePassportCard
+              stamps={stamps}
+              unlockStats={unlockStats}
+              weeklyStreak={weeklyStreak}
+              onOpenPassport={onOpenPassport}
+            />
+
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1036,6 +1069,7 @@ export default function AccountModal({
             )}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

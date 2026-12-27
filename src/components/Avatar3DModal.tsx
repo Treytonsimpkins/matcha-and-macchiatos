@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { KAWAII_CHARACTERS } from '../catalog/characters';
 import type { AvatarKey, CharacterKey, CharacterUnlockStats } from '../types';
 import Avatar3DViewer from './Avatar3DViewer';
 
@@ -25,7 +26,7 @@ export default function Avatar3DModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-[#1F1A17]/60 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[70] bg-[#1F1A17]/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="3D 360 degree character viewer"
@@ -40,7 +41,7 @@ export default function Avatar3DModal({
               3D Avatar Studio
             </p>
             <p className="text-xs text-white/80">
-              Spin any of your 13 cafe friends (including Matcha Miku) 360° around their ceramic stand.
+              Spin any of your {KAWAII_CHARACTERS.length} cafe friends (including Matcha Miku) 360° around their ceramic stand.
             </p>
           </div>
           <button

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Rotate3d, Search, ShieldCheck, Timer } from 'lucide-react';
 import AccountModal from './components/AccountModal';
+import AnnouncementsView from './components/AnnouncementsView';
 import Avatar3DModal from './components/Avatar3DModal';
 import CapyParade from './components/CapyParade';
 import CoffeePassportView from './components/CoffeePassportView';
@@ -13,9 +14,10 @@ import NotificationsStrip from './components/NotificationsStrip';
 import PostCard from './components/PostCard';
 import PostModal from './components/PostModal';
 import StudyTimer from './components/StudyTimer';
+import StudentProfileModal from './components/StudentProfileModal';
 import ThisOrThatCard from './components/ThisOrThatCard';
 import WeeklyPromptCard from './components/WeeklyPromptCard';
-import { isCharacterKey } from './catalog/characters';
+import { KAWAII_CHARACTERS, isCharacterKey } from './catalog/characters';
 import { CAMPUS_DRINKS, HERO_IMAGE, MASCOT_IMAGE, MYSTERY_CARDS } from './catalog/drinks';
 import {
   PASSPORT_SPOTS,
@@ -27,10 +29,13 @@ import {
 import {
   addPostComment,
   claimDailyQuestBonus,
+  createAnnouncement,
+  deleteAdminAnnouncement,
   deletePost,
   deletePostComment,
   deleteSpotOrder,
   fetchAdminStatus,
+  fetchAnnouncements,
   fetchCafeProgress,
   fetchCampusBattles,
   fetchDailyDeck,
@@ -48,6 +53,7 @@ import {
   rateSavedDrink,
   recordDailySwipe,
   removeDrinkMatch,
+  reportPost,
   revealMysteryCard,
   saveDrinkMatch,
   saveSpotOrder,
@@ -55,12 +61,14 @@ import {
   spinDailyWheel,
   stampPassportSpot,
   submitSpotCheckIn,
+  toggleAnnouncementPin,
   togglePostLike,
   updateStudentProfile,
   voteDailyPoll,
 } from './lib/api';
 import type {
   AdminStatus,
+  AnnouncementCategory,
   CafeProgressState,
   CampusBattlesState,
   CharacterKey,
@@ -73,6 +81,7 @@ import type {
   PassportStampEntry,
   PostCampus,
   PostCategory,
+  PublicAnnouncement,
   SavedDrinkEntry,
   SavedSpotOrder,
   SpotStatusKind,
@@ -87,6 +96,7 @@ const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: 'study', label: 'Study Spots' },
   { id: 'matcher', label: 'Matcha Match' },
   { id: 'passport', label: 'Passport' },
+  { id: 'announcements', label: 'Announcements' },
 ];
 
 const CATEGORY_FILTERS: { id: 'all' | Exclude<PostCategory, 'Weekly Prompt'>; label: string }[] = [
@@ -268,6 +278,7 @@ export default function App() {
   const [dailyPoll, setDailyPoll] = useState<DailyPollState | null>(null);
   const [battles, setBattles] = useState<CampusBattlesState | null>(null);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [announcements, setAnnouncements] = useState<PublicAnnouncement[]>([]);
 
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -279,6 +290,7 @@ export default function App() {
   const [studyTimerOpen, setStudyTimerOpen] = useState(false);
   const [avatar3DModalOpen, setAvatar3DModalOpen] = useState(false);
   const [avatar3DKey, setAvatar3DKey] = useState<CharacterKey>('capy');
+  const [viewingUsername, setViewingUsername] = useState<string | null>(null);
 
   const [toastMessage, setToastMessage] = useState('');
 
@@ -358,19 +370,22 @@ export default function App() {
     let active = true;
     async function hydrate() {
       try {
-        const [sessionRes, adminRes, postsRes, statusesRes, battlesRes] = await Promise.all([
-          fetchSession(),
-          fetchAdminStatus(),
-          fetchPosts(),
-          fetchSpotStatuses(),
-          fetchCampusBattles(),
-        ]);
+        const [sessionRes, adminRes, postsRes, statusesRes, battlesRes, announcementsRes] =
+          await Promise.all([
+            fetchSession(),
+            fetchAdminStatus(),
+            fetchPosts(),
+            fetchSpotStatuses(),
+            fetchCampusBattles(),
+            fetchAnnouncements(),
+          ]);
         if (!active) return;
         setUser(sessionRes.user);
         setAdminStatus({ mode: adminRes.mode, isAdmin: sessionRes.isAdmin || adminRes.isAdmin });
         setPosts(postsRes.posts);
         setSpotStatuses(statusesRes.statuses);
         setBattles(battlesRes.battles);
+        setAnnouncements(announcementsRes.announcements);
 
         const pollRes = await fetchDailyPoll(sessionRes.user ? undefined : guestVoterId);
         if (!active) return;
@@ -567,6 +582,19 @@ export default function App() {
     }
   }
 
+  async function handleReportPost(postId: string, reason?: string) {
+    try {
+      const res = await reportPost(postId, reason);
+      notify(
+        res.alreadyReported
+          ? 'You already flagged this post for moderators.'
+          : 'Thanks—moderators will review this post.'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not submit report.');
+    }
+  }
+
   async function handleSpotCheckIn(payload: {
     location: string;
     campus: PostCampus;
@@ -574,7 +602,7 @@ export default function App() {
   }) {
     if (!user) {
       openAccountModal('account');
-      notify('Sign in to check in and earn a Coffee Passport stamp.');
+      notify('Sign in to post a live study spot check-in.');
       return;
     }
     try {
@@ -585,13 +613,8 @@ export default function App() {
       if (res.battles) setBattles(res.battles);
       await reloadFeed();
 
-      const stampMeta = res.earnedStamp
-        ? PASSPORT_SPOTS.find((p) => p.spotKey === res.earnedStamp?.spotKey)
-        : null;
       notify(
-        stampMeta
-          ? `Checked in (${payload.status === 'outlets' ? 'Outlets open' : payload.status}) · ${stampMeta.name} stamped.`
-          : `Live status updated for ${payload.location}.`
+        `Live status updated for ${payload.location} (${payload.status === 'outlets' ? 'Outlets open' : payload.status}).`
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not save check-in.');
@@ -801,14 +824,7 @@ export default function App() {
       setPassportStamps(res.passportStamps);
       if (res.weeklyStreak) setWeeklyStreak(res.weeklyStreak);
       if (res.battles) setBattles(res.battles);
-      const stampMeta = res.earnedStamp
-        ? PASSPORT_SPOTS.find((p) => p.spotKey === res.earnedStamp?.spotKey)
-        : null;
-      notify(
-        stampMeta
-          ? `Rating saved · ${stampMeta.name} stamped in your Passport.`
-          : 'Rating saved to Tried list.'
-      );
+      notify('Rating saved to Tried list.');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not save rating.');
     }
@@ -827,20 +843,60 @@ export default function App() {
     }
   }
 
-  async function handleStampPassportSpot(spotKey: string) {
+  async function handleStampPassportSpot(
+    spotKey: string,
+    proofImage: string,
+    proofNote?: string
+  ) {
+    const res = await stampPassportSpot(spotKey, proofImage, proofNote);
+    setPassportStamps(res.stamps);
+    if (res.weeklyStreak) setWeeklyStreak(res.weeklyStreak);
+    if (res.battles) setBattles(res.battles);
+    const meta = PASSPORT_SPOTS.find((p) => p.spotKey === spotKey);
+    notify(
+      res.isNew
+        ? `New stamp earned: ${meta?.name || 'Campus spot'}!`
+        : `Photo added · visit #${res.earnedStamp.visitCount} at ${meta?.name || 'this spot'}.`
+    );
+  }
+
+  async function handleCreateAnnouncement(payload: {
+    title: string;
+    message: string;
+    category: AnnouncementCategory;
+    eventDate?: string;
+    eventLocation?: string;
+    image?: string;
+    pinned?: boolean;
+    notifyMembers?: boolean;
+  }) {
+    const res = await createAnnouncement(payload);
+    setAnnouncements(res.announcements);
+    notify(
+      res.notifiedCount > 0
+        ? `Announcement posted & sent to ${res.notifiedCount} member inboxes.`
+        : 'Announcement posted.'
+    );
+  }
+
+  async function handleToggleAnnouncementPin(id: string, pinned: boolean) {
     try {
-      const res = await stampPassportSpot(spotKey);
-      setPassportStamps(res.stamps);
-      if (res.weeklyStreak) setWeeklyStreak(res.weeklyStreak);
-      if (res.battles) setBattles(res.battles);
-      const meta = PASSPORT_SPOTS.find((p) => p.spotKey === spotKey);
-      notify(
-        res.isNew
-          ? `New stamp earned: ${meta?.name || 'Campus spot'}.`
-          : `Logged visit #${res.earnedStamp.visitCount} at ${meta?.name || 'this spot'}.`
-      );
+      const res = await toggleAnnouncementPin(id, pinned);
+      setAnnouncements(res.announcements);
+      notify(pinned ? 'Announcement pinned to top.' : 'Announcement unpinned.');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not stamp passport.');
+      notify(err instanceof Error ? err.message : 'Could not update pin.');
+    }
+  }
+
+  async function handleDeleteAnnouncement(id: string) {
+    try {
+      await deleteAdminAnnouncement(id);
+      const refreshed = await fetchAnnouncements();
+      setAnnouncements(refreshed.announcements);
+      notify('Announcement removed.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not delete announcement.');
     }
   }
 
@@ -1019,10 +1075,10 @@ export default function App() {
             <span>Matcha &amp; Macchiatos</span>
           </button>
 
-          {/* Zone 2: 4 concise single-line text nav links */}
+          {/* Zone 2: Concise single-line text nav links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm"
+            className="hidden md:flex items-center gap-5 text-sm"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
@@ -1149,6 +1205,16 @@ export default function App() {
             onRequestAuth={() => openAccountModal('account')}
             onNotify={notify}
           />
+        ) : activeTab === 'announcements' ? (
+          <AnnouncementsView
+            announcements={announcements}
+            isAdmin={adminStatus.isAdmin}
+            onCreate={handleCreateAnnouncement}
+            onTogglePin={handleToggleAnnouncementPin}
+            onDelete={handleDeleteAnnouncement}
+            onOpenAdminLogin={() => openAccountModal('admin')}
+            onNotify={notify}
+          />
         ) : (
           <>
             {/* Editorial Split Hero (Discover view) */}
@@ -1180,7 +1246,8 @@ export default function App() {
                     </h1>
                     <p className="text-base text-[#6B625B] leading-relaxed max-w-prose">
                       Check live study spot crowding, explore the updated January 2027 campus coffee
-                      menu, save your usual orders, and spin all 13 cafe friends in 360° 3D.
+                      menu, save your usual orders, and spin all {KAWAII_CHARACTERS.length} cafe
+                      friends in 360° 3D.
                     </p>
                   </div>
 
@@ -1228,7 +1295,7 @@ export default function App() {
                     <MediaImage
                       src={HERO_IMAGE}
                       alt="Sunlit campus cafe oak table with iced matcha latte, ceramic macchiato, and open study notebook"
-                      fallbackTitle="Matcha & Macchiatos — Autumn Edition"
+                      fallbackTitle="Matcha & Macchiatos — Winter Edition"
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -1471,6 +1538,8 @@ export default function App() {
                       onDeleteComment={handleDeleteComment}
                       onCheckIn={handleSpotCheckIn}
                       onRequestAuth={() => openAccountModal('account')}
+                      onViewProfile={setViewingUsername}
+                      onReport={handleReportPost}
                     />
                   ))}
                 </div>
@@ -1535,6 +1604,8 @@ export default function App() {
         userPostCount={userPostCount}
         savedDrinkCount={savedDrinks.length}
         unlockStats={unlockStats}
+        stamps={passportStamps}
+        weeklyStreak={weeklyStreak}
         notifications={notifications}
         onClose={() => setAccountModalOpen(false)}
         onAuthChange={handleAuthChange}
@@ -1549,6 +1620,11 @@ export default function App() {
           }
         }}
         onOpen3DViewer={open3DViewer}
+        onOpenPassport={() => {
+          setAccountModalOpen(false);
+          setActiveTab('passport');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         onNotify={notify}
       />
 
@@ -1573,6 +1649,15 @@ export default function App() {
         }}
         onSaved={handlePostSaved}
         onRequestAuth={() => openAccountModal('account')}
+      />
+
+      <StudentProfileModal
+        username={viewingUsername}
+        onClose={() => setViewingUsername(null)}
+        onOpenPassportTab={() => {
+          setActiveTab('passport');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       {/* Non-intrusive Toast */}

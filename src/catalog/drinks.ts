@@ -216,19 +216,6 @@ export const CAMPUS_DRINKS: CampusDrink[] = [
     description:
       'Clean, bold espresso flavor without heavy sweetness—a go-to for straight-up coffee drinkers downtown.',
   },
-  {
-    id: 'd14',
-    name: 'Vanilla Protein Latte (Starbucks Menu)',
-    venue: 'Rising Roll Gourmet Café (Student Union)',
-    spotKey: 'roadrunner-cafe',
-    campus: 'Main Campus',
-    moods: ['beginner', 'strong', 'sweet'],
-    image: drinkShakenEspresso,
-    ingredients: ['Espresso', 'Milk', 'Vanilla flavor', 'Protein boost'],
-    orderScript: 'Grande iced or hot Vanilla Protein Latte with your breakfast sandwich',
-    description:
-      'Rising Roll serves a full Starbucks coffee lineup—this creamy vanilla latte doubles as morning coffee and fuel before class.',
-  },
 ];
 
 export const MYSTERY_CARDS: CampusDrink[] = [
@@ -301,7 +288,6 @@ export const CAMPUS_BUILDING_SUGGESTIONS: string[] = [
   'JPL Starbucks (1st Floor)',
   'Union Perk (Student Union 1st Floor)',
   'Einstein Bros. Bagels (BSE Building)',
-  'Rising Roll Gourmet Café (Student Union Food Court)',
   'Java City (Guadalupe Hall)',
   'Java City (Frio Street Building, Downtown)',
   'Local Off-Campus Roastery',

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Camera,
   Check,
   Copy,
+  Flag,
+  KeyRound,
   Mail,
   Megaphone,
   Send,
@@ -10,13 +13,23 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { formatRelativeTime } from '../catalog/spots';
+import { PASSPORT_SPOTS, formatRelativeTime } from '../catalog/spots';
 import {
   deleteAdminAnnouncement,
+  deleteAdminStampProof,
+  dismissAdminReport,
   fetchAdminMembers,
+  fetchAdminReports,
+  fetchAdminStampProofs,
+  resetMemberPassword,
   sendAdminMessage,
 } from '../lib/api';
-import type { AdminAnnouncementRecord, AdminMemberSummary } from '../types';
+import type {
+  AdminAnnouncementRecord,
+  AdminMemberSummary,
+  AdminStampProofRecord,
+  PostReportRecord,
+} from '../types';
 import AvatarBadge from './AvatarBadge';
 
 interface AdminContactPanelProps {
@@ -38,15 +51,28 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState('');
   const [copiedEmails, setCopiedEmails] = useState(false);
-  const [activeView, setActiveView] = useState<'compose' | 'members' | 'history'>('compose');
+  const [activeView, setActiveView] = useState<
+    'compose' | 'members' | 'proofs' | 'reports' | 'history'
+  >('compose');
+  const [proofs, setProofs] = useState<AdminStampProofRecord[]>([]);
+  const [reports, setReports] = useState<PostReportRecord[]>([]);
+  const [resetUserId, setResetUserId] = useState<string | null>(null);
+  const [resetPasswordDraft, setResetPasswordDraft] = useState('');
+  const [resettingPw, setResettingPw] = useState(false);
 
   const loadDirectory = useCallback(async () => {
     setLoading(true);
     setLoadError('');
     try {
-      const res = await fetchAdminMembers();
+      const [res, proofsRes, reportsRes] = await Promise.all([
+        fetchAdminMembers(),
+        fetchAdminStampProofs(),
+        fetchAdminReports(),
+      ]);
       setMembers(res.members);
       setAnnouncements(res.announcements);
+      setProofs(proofsRes.proofs);
+      setReports(reportsRes.reports);
       if (res.members.length > 0 && !targetUserId) {
         setTargetUserId(res.members[0].id);
       }
@@ -60,6 +86,51 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
   useEffect(() => {
     loadDirectory();
   }, [loadDirectory]);
+
+  async function handleRemoveStampProof(proof: AdminStampProofRecord) {
+    try {
+      await deleteAdminStampProof(proof.userId, proof.spotKey);
+      setProofs((prev) =>
+        prev.filter((p) => !(p.userId === proof.userId && p.spotKey === proof.spotKey))
+      );
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === proof.userId ? { ...m, stampCount: Math.max(0, m.stampCount - 1) } : m
+        )
+      );
+      onNotify(`Removed stamp for ${proof.username}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not remove stamp.');
+    }
+  }
+
+  async function handleDismissReport(reportId: string) {
+    try {
+      await dismissAdminReport(reportId);
+      setReports((prev) => prev.filter((r) => r.id !== reportId));
+      onNotify('Report dismissed.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not dismiss report.');
+    }
+  }
+
+  async function handleSubmitPasswordReset(userId: string, username: string) {
+    if (resetPasswordDraft.length < 6) {
+      onNotify('Temporary password must be at least 6 characters.');
+      return;
+    }
+    setResettingPw(true);
+    try {
+      await resetMemberPassword(userId, resetPasswordDraft);
+      setResetUserId(null);
+      setResetPasswordDraft('');
+      onNotify(`Temporary password saved for ${username}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not reset password.');
+    } finally {
+      setResettingPw(false);
+    }
+  }
 
   const savedEmails = useMemo(
     () => members.map((m) => m.email.trim()).filter(Boolean),
@@ -192,11 +263,13 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
         </div>
       </div>
 
-      <div className="flex items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
+      <div className="flex items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg overflow-x-auto">
         {(
           [
-            { id: 'compose', label: 'Message Users', icon: Megaphone },
+            { id: 'compose', label: 'Message', icon: Megaphone },
             { id: 'members', label: 'Directory', icon: Users },
+            { id: 'proofs', label: `Proofs (${proofs.length})`, icon: Camera },
+            { id: 'reports', label: `Reports (${reports.length})`, icon: Flag },
             { id: 'history', label: 'Sent', icon: Send },
           ] as const
         ).map((tab) => {
@@ -210,13 +283,13 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
                 setActiveView(tab.id);
                 setConfirmingAll(false);
               }}
-              className={`flex-1 py-1.5 px-2 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`flex-1 py-1.5 px-2 rounded-md text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                 active
                   ? 'bg-white text-[#1F1A17] shadow-2xs'
                   : 'text-[#6B625B] hover:text-[#1F1A17]'
               }`}
             >
-              <Icon size={13} />
+              <Icon size={12} />
               <span>{tab.label}</span>
             </button>
           );
@@ -445,35 +518,150 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
             </p>
           ) : (
             <ul className="divide-y divide-[#E5E2DC] max-h-64 overflow-y-auto pr-1">
-              {members.map((member) => (
-                <li
-                  key={member.id}
-                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AvatarBadge avatar={member.avatar} size="sm" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#1F1A17] truncate">
-                        {member.username}
-                      </p>
-                      <p className="text-[11px] text-[#6B625B] truncate">
-                        {member.campus} · {member.postCount}p · {member.stampCount}s
-                        {member.email ? ` · ${member.email}` : ''}
-                      </p>
+              {members.map((member) => {
+                const isResetting = resetUserId === member.id;
+                return (
+                  <li key={member.id} className="py-2.5 first:pt-0 last:pb-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AvatarBadge avatar={member.avatar} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#1F1A17] truncate">
+                            {member.username}
+                          </p>
+                          <p className="text-[11px] text-[#6B625B] truncate">
+                            {member.campus} · {member.postCount}p · {member.stampCount}s
+                            {member.email ? ` · ${member.email}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetUserId(isResetting ? null : member.id);
+                            setResetPasswordDraft('');
+                          }}
+                          title="Set temporary password"
+                          className="p-1.5 rounded-lg border border-[#E5E2DC] hover:bg-[#FCF6E8] hover:border-[#E8D6B0] text-[#6B625B] hover:text-[#6E4D14] transition-colors"
+                        >
+                          <KeyRound size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMessageMember(member)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E5E2DC] hover:bg-[#F3F6F1] hover:border-[#CCD9C4] text-[11px] font-medium text-[#2F482B] transition-colors"
+                        >
+                          Message
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleMessageMember(member)}
-                    className="shrink-0 px-2.5 py-1.5 rounded-lg border border-[#E5E2DC] hover:bg-[#F3F6F1] hover:border-[#CCD9C4] text-[11px] font-medium text-[#2F482B] transition-colors"
-                  >
-                    Message
-                  </button>
-                </li>
-              ))}
+                    {isResetting && (
+                      <div className="flex items-center gap-1.5 pl-10">
+                        <input
+                          type="text"
+                          value={resetPasswordDraft}
+                          onChange={(e) => setResetPasswordDraft(e.target.value)}
+                          placeholder="New temp password (6+ chars)"
+                          className="flex-1 bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg px-2.5 py-1 text-[11px] text-[#1F1A17]"
+                        />
+                        <button
+                          type="button"
+                          disabled={resettingPw || resetPasswordDraft.length < 6}
+                          onClick={() => handleSubmitPasswordReset(member.id, member.username)}
+                          className="px-2.5 py-1 rounded-lg bg-[#3F5E3A] hover:bg-[#2F482B] disabled:opacity-50 text-white text-[11px] font-semibold"
+                        >
+                          {resettingPw ? '...' : 'Set'}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
+      ) : activeView === 'proofs' ? (
+        proofs.length === 0 ? (
+          <p className="text-xs text-[#6B625B] py-6 text-center">
+            No Passport stamp photos uploaded yet. When students upload drink photos to earn stamps,
+            they’ll appear here for review.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
+            {proofs.map((proof) => {
+              const spotName =
+                PASSPORT_SPOTS.find((s) => s.spotKey === proof.spotKey)?.name ?? proof.spotKey;
+              return (
+                <div
+                  key={`${proof.userId}-${proof.spotKey}`}
+                  className="rounded-xl border border-[#E5E2DC] bg-[#FAF9F6] overflow-hidden flex flex-col"
+                >
+                  <img
+                    src={proof.proofImage}
+                    alt={proof.proofNote || `${proof.username}'s stamp at ${spotName}`}
+                    className="w-full h-28 object-cover bg-white"
+                  />
+                  <div className="p-2.5 flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-semibold text-[#1F1A17] truncate">
+                        {proof.username} · {spotName}
+                      </p>
+                      {proof.proofNote && (
+                        <p className="text-[11px] text-[#574F49] italic line-clamp-2">
+                          &ldquo;{proof.proofNote}&rdquo;
+                        </p>
+                      )}
+                      <p className="text-[10px] text-[#8C8277] tabular-nums">
+                        {formatRelativeTime(proof.lastVisitedAt)} · {proof.visitCount}{' '}
+                        {proof.visitCount === 1 ? 'visit' : 'visits'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveStampProof(proof)}
+                      title="Revoke stamp"
+                      aria-label={`Revoke ${proof.username}'s ${spotName} stamp`}
+                      className="p-1.5 rounded-lg text-[#9A918A] hover:text-[#9C422B] hover:bg-[#FCF1EE] shrink-0 transition-colors"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : activeView === 'reports' ? (
+        reports.length === 0 ? (
+          <p className="text-xs text-[#6B625B] py-6 text-center">
+            No flagged posts right now. Clean sailing!
+          </p>
+        ) : (
+          <ul className="divide-y divide-[#E5E2DC] max-h-64 overflow-y-auto pr-1">
+            {reports.map((report) => (
+              <li key={report.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2">
+                <div className="flex-1 min-w-0 space-y-0.5">
+                  <p className="text-xs font-semibold text-[#1F1A17]">
+                    {report.postLocation}{' '}
+                    <span className="font-normal text-[#6B625B]">by {report.postAuthor}</span>
+                  </p>
+                  <p className="text-xs text-[#873720]">{report.reason}</p>
+                  <p className="text-[11px] text-[#9A918A] tabular-nums">
+                    Flagged by {report.reporterUsername} · {formatRelativeTime(report.createdAt)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDismissReport(report.id)}
+                  className="px-2.5 py-1 rounded-lg border border-[#E5E2DC] text-[11px] font-medium text-[#6B625B] hover:text-[#1F1A17] hover:bg-[#F3F1EC] shrink-0"
+                >
+                  Dismiss
+                </button>
+              </li>
+            ))}
+          </ul>
+        )
       ) : announcements.length === 0 ? (
         <p className="text-xs text-[#6B625B] py-6 text-center">
           No announcements sent yet. Send a giveaway note from Message Users.
