@@ -70,6 +70,8 @@ interface StoredStamp {
   firstVisitedAt: string;
   lastVisitedAt: string;
   source: 'checkin' | 'drink' | 'manual';
+  proofImage?: string;
+  proofNote?: string;
 }
 
 interface StoredNotification {
@@ -82,6 +84,8 @@ interface StoredNotification {
   createdAt: string;
 }
 
+type AnnouncementCategory = 'winner' | 'event' | 'update';
+
 interface StoredAnnouncement {
   id: string;
   title: string;
@@ -89,6 +93,23 @@ interface StoredAnnouncement {
   targetType: 'all' | 'user';
   targetUsername: string | null;
   recipientCount: number;
+  category?: AnnouncementCategory;
+  eventDate?: string;
+  eventLocation?: string;
+  image?: string;
+  pinned?: boolean;
+  isPublic?: boolean;
+  createdAt: string;
+}
+
+interface StoredPostReport {
+  id: string;
+  postId: string;
+  postLocation: string;
+  postAuthor: string;
+  reporterId: string;
+  reporterUsername: string;
+  reason: string;
   createdAt: string;
 }
 
@@ -179,6 +200,7 @@ interface StoreData {
   checkIns: StoredCheckIn[];
   dailyPollVotes: Record<string, Record<string, 'a' | 'b'>>;
   announcements: StoredAnnouncement[];
+  reports: StoredPostReport[];
   adminCredential: AdminCredential | null;
 }
 
@@ -215,8 +237,8 @@ const CHARACTER_UNLOCK_RULES: Record<
   'chai-panda': { stamps: 4, label: '4 Coffee Passport stamps' },
   bunny: { stamps: 5, label: '5 Coffee Passport stamps' },
   'pumpkin-hedgehog': { stamps: 6, label: '6 Coffee Passport stamps' },
-  'yuzu-shiba': { stamps: 7, label: '7 Coffee Passport stamps' },
-  cat: { stamps: 8, label: '8 Coffee Passport stamps' },
+  'yuzu-shiba': { stamps: 6, label: '6 Coffee Passport stamps' },
+  cat: { stamps: 6, label: '6 Coffee Passport stamps' },
   miku: { stamps: 0, label: 'starter' },
   'matcha-otter': { stamps: 1, label: '1 Coffee Passport stamp' },
   'pancake-hamster': { stamps: 0, tried: 1, label: '1 tried & rated drink' },
@@ -273,7 +295,6 @@ const REGULAR_DRINK_IDS = [
   'd11',
   'd12',
   'd13',
-  'd14',
 ];
 const MYSTERY_DRINK_IDS = ['m1', 'm2', 'm3', 'm4'];
 const ALL_DRINK_IDS = [...REGULAR_DRINK_IDS, ...MYSTERY_DRINK_IDS];
@@ -293,7 +314,6 @@ const DRINK_TO_SPOT: Record<string, string> = {
   d11: 'buena-vista-cafe',
   d12: 'north-paseo',
   d13: 'buena-vista-cafe',
-  d14: 'roadrunner-cafe',
   m1: 'java-hut-jpl',
   m2: 'starbucks-su',
   m3: 'einstein-bse',
@@ -326,13 +346,11 @@ const TOMORROW_TEASER_HINTS: string[] = [
   'Hint: A beginner-friendly blended cold brew shake for warm afternoons.',
 ];
 const VALID_PASSPORT_SPOTS = new Set([
-  'jpl-3rd-floor',
   'java-hut-jpl',
   'starbucks-su',
   'einstein-bse',
   'buena-vista-cafe',
   'north-paseo',
-  'roadrunner-cafe',
   'local-roastery',
 ]);
 const WEEKLY_PROMPTS: { question: string; detail: string }[] = [
@@ -596,9 +614,6 @@ function normalizeSpotKey(location: string): string {
   if (lower.includes('union perk') || lower.includes('java hut')) return 'java-hut-jpl';
   if (lower.includes('starbucks')) return 'starbucks-su';
   if (lower.includes('jpl') || lower.includes('john peace')) return 'jpl-3rd-floor';
-  if (lower.includes('rising roll') || lower.includes('roadrunner') || lower.includes('dining')) {
-    return 'roadrunner-cafe';
-  }
   if (lower.includes('guadalupe') || lower.includes('north paseo') || lower.includes('npb')) {
     return 'north-paseo';
   }
@@ -656,6 +671,7 @@ function createSeedStore(): StoreData {
     users: [],
     dailyPollVotes: {},
     announcements: [],
+    reports: [],
     adminCredential: null,
     checkIns: [
       {
@@ -854,6 +870,7 @@ async function loadStore(): Promise<StoreData> {
                 ? parsed.dailyPollVotes
                 : {},
             announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
+            reports: Array.isArray(parsed.reports) ? parsed.reports : [],
             adminCredential: parsed.adminCredential ?? null,
           };
           if (ensureWeeklyPromptPost(data)) {
@@ -861,15 +878,25 @@ async function loadStore(): Promise<StoreData> {
           }
           return data;
         }
+        // Only seed Supabase when the table is reachable and truly empty.
+        saveStore(seed);
+        return seed;
       } else {
-        console.error(`Supabase load failed: ${response.status} ${await response.text()}`);
+        const bodyText = await response.text();
+        console.error(`Supabase load failed: ${response.status} ${bodyText}`);
+        if (response.status === 403 && bodyText.includes('42501')) {
+          console.error(
+            'Run supabase/migrations/20261227190000_grant_app_store_service_role.sql in the Supabase SQL Editor to grant service_role access to public.app_store.',
+          );
+        }
+        return seed;
       }
     } catch (error) {
-      console.error('Supabase load failed; using seed data.', error);
+      console.error('Supabase load failed; using in-memory seed data without overwriting Supabase.', error);
+      return seed;
     }
   }
 
-  saveStore(seed);
   return seed;
 }
 
@@ -891,7 +918,13 @@ function saveStore(data: StoreData): void {
     body: JSON.stringify([{ id: 'singleton', data }]),
   }).then(async (response) => {
     if (!response.ok) {
-      console.error(`Supabase save failed: ${response.status} ${await response.text()}`);
+      const bodyText = await response.text();
+      console.error(`Supabase save failed: ${response.status} ${bodyText}`);
+      if (response.status === 403 && bodyText.includes('42501')) {
+        console.error(
+          'Run supabase/migrations/20261227190000_grant_app_store_service_role.sql in the Supabase SQL Editor to grant service_role access to public.app_store.',
+        );
+      }
     }
   }).catch((error) => {
     console.error('Supabase save failed.', error);
@@ -991,13 +1024,17 @@ function getAllSpotStatuses() {
 function addPassportStamp(
   user: StoredUser,
   spotKey: string,
-  source: 'checkin' | 'drink' | 'manual'
+  source: 'checkin' | 'drink' | 'manual',
+  proofImage?: string,
+  proofNote?: string
 ): { stamp: StoredStamp; isNew: boolean } {
   const nowIso = new Date().toISOString();
   const existing = user.passportStamps.find((s) => s.spotKey === spotKey);
   if (existing) {
     existing.visitCount += 1;
     existing.lastVisitedAt = nowIso;
+    if (proofImage) existing.proofImage = proofImage;
+    if (typeof proofNote === 'string') existing.proofNote = proofNote;
     return { stamp: existing, isNew: false };
   }
   const stamp: StoredStamp = {
@@ -1006,9 +1043,45 @@ function addPassportStamp(
     firstVisitedAt: nowIso,
     lastVisitedAt: nowIso,
     source,
+    ...(proofImage ? { proofImage } : {}),
+    ...(proofNote ? { proofNote } : {}),
   };
   user.passportStamps.unshift(stamp);
   return { stamp, isNew: true };
+}
+
+function isValidProofImage(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  if (raw.length < 100 || raw.length > 900_000) return false;
+  return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw);
+}
+
+const VALID_ANNOUNCEMENT_CATEGORIES = new Set<AnnouncementCategory>([
+  'winner',
+  'event',
+  'update',
+]);
+
+function getPublicAnnouncements() {
+  return store.announcements
+    .filter((a) => a.isPublic !== false && a.targetType === 'all')
+    .sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    })
+    .map((a) => ({
+      id: a.id,
+      title: a.title,
+      message: a.message,
+      category: (VALID_ANNOUNCEMENT_CATEGORIES.has(a.category as AnnouncementCategory)
+        ? a.category
+        : 'update') as AnnouncementCategory,
+      eventDate: a.eventDate || '',
+      eventLocation: a.eventLocation || '',
+      image: a.image || '',
+      pinned: Boolean(a.pinned),
+      createdAt: a.createdAt,
+    }));
 }
 
 function pushNotification(
@@ -1142,7 +1215,7 @@ function getAdminMode(): 'env' | 'claimed' | 'unclaimed' {
 async function startServer() {
   store = await loadStore();
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   // ==========================================
   // AUTH & STUDENT ACCOUNT ROUTES
@@ -1565,6 +1638,314 @@ async function startServer() {
   });
 
   // ==========================================
+  // PUBLIC ANNOUNCEMENTS & EVENTS
+  // ==========================================
+  app.get('/api/announcements', (_req: Request, res: Response) => {
+    res.json({ announcements: getPublicAnnouncements() });
+  });
+
+  app.post('/api/announcements', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 80) : '';
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 600) : '';
+    const rawCategory = req.body?.category;
+    const category: AnnouncementCategory = VALID_ANNOUNCEMENT_CATEGORIES.has(rawCategory)
+      ? rawCategory
+      : 'update';
+    const eventDate =
+      typeof req.body?.eventDate === 'string' ? req.body.eventDate.trim().slice(0, 60) : '';
+    const eventLocation =
+      typeof req.body?.eventLocation === 'string'
+        ? req.body.eventLocation.trim().slice(0, 100)
+        : '';
+    const image = typeof req.body?.image === 'string' ? req.body.image.trim() : '';
+    const pinned = Boolean(req.body?.pinned);
+    const notifyMembers = req.body?.notifyMembers !== false;
+
+    if (title.length < 2) {
+      res.status(400).json({ error: 'Add a short title for the announcement.' });
+      return;
+    }
+    if (message.length < 3) {
+      res.status(400).json({ error: 'Write a brief announcement message.' });
+      return;
+    }
+    if (
+      containsBlockedContent(title) ||
+      containsBlockedContent(message) ||
+      containsBlockedContent(eventLocation)
+    ) {
+      res.status(400).json({ error: 'Please keep announcements warm and respectful.' });
+      return;
+    }
+    if (image && !isValidPostImage(image)) {
+      res.status(400).json({ error: 'Invalid announcement image.' });
+      return;
+    }
+
+    let notifiedCount = 0;
+    if (notifyMembers && store.users.length > 0) {
+      for (const recipient of store.users) {
+        pushNotification(recipient, {
+          type: 'announcement',
+          postId: null,
+          actorName: 'Moderator',
+          message: `${title}: ${message}`.slice(0, 220),
+        });
+        notifiedCount += 1;
+      }
+    }
+
+    const record: StoredAnnouncement = {
+      id: `ann_${crypto.randomUUID()}`,
+      title,
+      message,
+      targetType: 'all',
+      targetUsername: null,
+      recipientCount: notifiedCount,
+      category,
+      eventDate,
+      eventLocation,
+      image,
+      pinned,
+      isPublic: true,
+      createdAt: new Date().toISOString(),
+    };
+    store.announcements.unshift(record);
+    if (store.announcements.length > 50) {
+      store.announcements = store.announcements.slice(0, 50);
+    }
+    saveStore(store);
+
+    const publicRecord = {
+      id: record.id,
+      title: record.title,
+      message: record.message,
+      category,
+      eventDate,
+      eventLocation,
+      image,
+      pinned,
+      createdAt: record.createdAt,
+    };
+
+    res.status(201).json({
+      announcement: publicRecord,
+      announcements: getPublicAnnouncements(),
+      notifiedCount,
+    });
+  });
+
+  app.patch('/api/announcements/:id', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+    const target = store.announcements.find((a) => a.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Announcement not found.' });
+      return;
+    }
+    target.pinned = Boolean(req.body?.pinned);
+    saveStore(store);
+    res.json({ announcements: getPublicAnnouncements() });
+  });
+
+  // ==========================================
+  // PUBLIC STUDENT PROFILES
+  // ==========================================
+  app.get('/api/users/:username/profile', (req: Request, res: Response) => {
+    const usernameLower = String(req.params.username || '').trim().toLowerCase();
+    const user = store.users.find((u) => u.usernameLower === usernameLower);
+    if (!user) {
+      res.status(404).json({ error: 'Student profile not found.' });
+      return;
+    }
+    const postCount = store.posts.filter((p) => p.authorId === user.id).length;
+    const stampCount = user.passportStamps.length;
+    const triedCount = user.savedDrinks.filter((d) => d.tried).length;
+    const mysteryCount = user.discoveredMysteryIds.length;
+    res.json({
+      profile: {
+        username: user.username,
+        campus: user.campus,
+        major: user.major,
+        battleTeam: user.battleTeam,
+        bio: user.bio,
+        avatar: user.avatar,
+        postCount,
+        stamps: user.passportStamps,
+        unlockStats: { stampCount, triedCount, mysteryCount },
+        weeklyStreak: computeWeeklyStreakView(user.weeklyStreak),
+        createdAt: user.createdAt,
+      },
+    });
+  });
+
+  // ==========================================
+  // MODERATOR: STAMP PROOFS, PASSWORD RESET & REPORTS
+  // ==========================================
+  app.get('/api/admin/stamps', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+    const proofs = store.users
+      .flatMap((u) =>
+        u.passportStamps
+          .filter((s) => typeof s.proofImage === 'string' && s.proofImage.length > 0)
+          .map((s) => ({
+            userId: u.id,
+            username: u.username,
+            userAvatar: u.avatar,
+            spotKey: s.spotKey,
+            visitCount: s.visitCount,
+            proofImage: s.proofImage as string,
+            proofNote: s.proofNote || '',
+            lastVisitedAt: s.lastVisitedAt,
+          }))
+      )
+      .sort((a, b) => new Date(b.lastVisitedAt).getTime() - new Date(a.lastVisitedAt).getTime());
+
+    res.json({ proofs });
+  });
+
+  app.delete('/api/admin/stamps/:userId/:spotKey', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+    const user = store.users.find((u) => u.id === req.params.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    const spotKey = String(req.params.spotKey || '').trim();
+    const before = user.passportStamps.length;
+    user.passportStamps = user.passportStamps.filter((s) => s.spotKey !== spotKey);
+    if (user.passportStamps.length === before) {
+      res.status(404).json({ error: 'Stamp not found.' });
+      return;
+    }
+    saveStore(store);
+    res.json({ removed: true });
+  });
+
+  app.post('/api/admin/users/:userId/reset-password', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+    const user = store.users.find((u) => u.id === req.params.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (newPassword.length < 6) {
+      res.status(400).json({ error: 'Temporary password must be at least 6 characters.' });
+      return;
+    }
+    const { salt, hash } = hashPassword(newPassword);
+    user.passwordSalt = salt;
+    user.passwordHash = hash;
+    for (const [token, rec] of sessions.entries()) {
+      if (rec.userId === user.id && !rec.isAdmin) {
+        sessions.delete(token);
+      }
+    }
+    saveStore(store);
+    res.json({ ok: true, username: user.username });
+  });
+
+  app.post('/api/posts/:id/report', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.userId) {
+      res.status(401).json({ error: 'Sign in to report a post.' });
+      return;
+    }
+    const reporter = store.users.find((u) => u.id === session.userId);
+    if (!reporter) {
+      res.status(401).json({ error: 'Account session expired.' });
+      return;
+    }
+    const post = store.posts.find((p) => p.id === req.params.id);
+    if (!post) {
+      res.status(404).json({ error: 'Post not found.' });
+      return;
+    }
+    const duplicate = store.reports.find(
+      (r) => r.postId === post.id && r.reporterId === reporter.id
+    );
+    if (duplicate) {
+      res.json({ reportId: duplicate.id, alreadyReported: true });
+      return;
+    }
+    const rawReason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : '';
+    const reason = rawReason || 'Flagged for moderator review';
+    const report: StoredPostReport = {
+      id: `rpt_${crypto.randomUUID()}`,
+      postId: post.id,
+      postLocation: post.location,
+      postAuthor: post.author,
+      reporterId: reporter.id,
+      reporterUsername: reporter.username,
+      reason,
+      createdAt: new Date().toISOString(),
+    };
+    store.reports.unshift(report);
+    if (store.reports.length > 100) {
+      store.reports = store.reports.slice(0, 100);
+    }
+    saveStore(store);
+    res.status(201).json({ reportId: report.id });
+  });
+
+  app.get('/api/admin/reports', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+    res.json({
+      reports: store.reports.map((r) => ({
+        id: r.id,
+        postId: r.postId,
+        postLocation: r.postLocation,
+        postAuthor: r.postAuthor,
+        reporterUsername: r.reporterUsername,
+        reason: r.reason,
+        createdAt: r.createdAt,
+      })),
+    });
+  });
+
+  app.delete('/api/admin/reports/:id', (req: Request, res: Response) => {
+    const session = getSessionFromRequest(req);
+    if (!session?.isAdmin) {
+      res.status(403).json({ error: 'Moderator access required.' });
+      return;
+    }
+    const before = store.reports.length;
+    store.reports = store.reports.filter((r) => r.id !== req.params.id);
+    if (store.reports.length === before) {
+      res.status(404).json({ error: 'Report not found.' });
+      return;
+    }
+    saveStore(store);
+    res.json({ removed: true });
+  });
+
+  // ==========================================
   // COMMUNITY POSTS, WEEKLY PROMPT & COMMENTS
   // ==========================================
   app.get('/api/posts', (req: Request, res: Response) => {
@@ -1964,11 +2345,7 @@ async function startServer() {
       store.checkIns = store.checkIns.slice(0, 300);
     }
 
-    let earnedStamp: StoredStamp | null = null;
-    if (VALID_PASSPORT_SPOTS.has(spotKey)) {
-      const result = addPassportStamp(user, spotKey, 'checkin');
-      earnedStamp = result.stamp;
-    }
+    const earnedStamp: StoredStamp | null = null;
 
     recordWeeklyActivity(user);
     saveStore(store);
@@ -2406,21 +2783,13 @@ async function startServer() {
       return;
     }
 
-    const wasTried = entry.tried;
     entry.tried = tried;
     entry.rating = tried ? rating : null;
     entry.note = note;
     entry.triedAt = tried ? entry.triedAt || new Date().toISOString() : null;
     user.matchedDrinkIds = user.savedDrinks.map((d) => d.drinkId);
 
-    let earnedStamp: StoredStamp | null = null;
-    if (tried && !wasTried) {
-      const spotKey = DRINK_TO_SPOT[drinkId];
-      if (spotKey && VALID_PASSPORT_SPOTS.has(spotKey)) {
-        const resStamp = addPassportStamp(user, spotKey, 'drink');
-        earnedStamp = resStamp.stamp;
-      }
-    }
+    const earnedStamp: StoredStamp | null = null;
 
     if (tried) {
       recordWeeklyActivity(user);
@@ -2493,7 +2862,19 @@ async function startServer() {
       return;
     }
 
-    const { stamp, isNew } = addPassportStamp(user, spotKey, 'manual');
+    const proofImage = req.body?.proofImage;
+    if (!isValidProofImage(proofImage)) {
+      res.status(400).json({ error: 'Upload a photo of your drink or order to earn a stamp.' });
+      return;
+    }
+    const proofNote =
+      typeof req.body?.proofNote === 'string' ? req.body.proofNote.trim().slice(0, 140) : '';
+    if (proofNote && containsBlockedContent(proofNote)) {
+      res.status(400).json({ error: 'Please keep your stamp note friendly.' });
+      return;
+    }
+
+    const { stamp, isNew } = addPassportStamp(user, spotKey, 'manual', proofImage, proofNote);
     recordWeeklyActivity(user);
     saveStore(store);
     res.status(201).json({
@@ -2629,6 +3010,11 @@ async function startServer() {
       saveStore(store);
     }
     res.json({ notifications: user.notifications });
+  });
+
+  // Return JSON 404 for unknown API routes instead of falling through to SPA HTML
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   // ==========================================

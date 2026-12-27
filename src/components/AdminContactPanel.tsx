@@ -63,25 +63,63 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
   const loadDirectory = useCallback(async () => {
     setLoading(true);
     setLoadError('');
-    try {
-      const [res, proofsRes, reportsRes] = await Promise.all([
-        fetchAdminMembers(),
-        fetchAdminStampProofs(),
-        fetchAdminReports(),
-      ]);
-      setMembers(res.members);
-      setAnnouncements(res.announcements);
-      setProofs(proofsRes.proofs);
-      setReports(reportsRes.reports);
-      if (res.members.length > 0 && !targetUserId) {
-        setTargetUserId(res.members[0].id);
+    const [membersResult, proofsResult, reportsResult] = await Promise.allSettled([
+      fetchAdminMembers(),
+      fetchAdminStampProofs(),
+      fetchAdminReports(),
+    ]);
+
+    const errors: string[] = [];
+
+    if (membersResult.status === 'fulfilled') {
+      const safeMembers = Array.isArray(membersResult.value?.members)
+        ? membersResult.value.members
+        : [];
+      const safeAnnouncements = Array.isArray(membersResult.value?.announcements)
+        ? membersResult.value.announcements
+        : [];
+      setMembers(safeMembers);
+      setAnnouncements(safeAnnouncements);
+      if (safeMembers.length > 0) {
+        setTargetUserId((prev) => prev || safeMembers[0].id);
       }
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not load members.');
-    } finally {
-      setLoading(false);
+    } else {
+      setMembers([]);
+      setAnnouncements([]);
+      errors.push(
+        membersResult.reason instanceof Error
+          ? membersResult.reason.message
+          : 'Could not load members.'
+      );
     }
-  }, [targetUserId]);
+
+    if (proofsResult.status === 'fulfilled') {
+      setProofs(Array.isArray(proofsResult.value?.proofs) ? proofsResult.value.proofs : []);
+    } else {
+      setProofs([]);
+      errors.push(
+        proofsResult.reason instanceof Error
+          ? proofsResult.reason.message
+          : 'Could not load stamp proofs.'
+      );
+    }
+
+    if (reportsResult.status === 'fulfilled') {
+      setReports(Array.isArray(reportsResult.value?.reports) ? reportsResult.value.reports : []);
+    } else {
+      setReports([]);
+      errors.push(
+        reportsResult.reason instanceof Error
+          ? reportsResult.reason.message
+          : 'Could not load reports.'
+      );
+    }
+
+    if (errors.length > 0) {
+      setLoadError(errors[0]);
+    }
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     loadDirectory();
@@ -215,13 +253,13 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
         title: title.trim() || undefined,
         message: trimmedMessage,
       });
-      setAnnouncements(res.announcements);
+      setAnnouncements(Array.isArray(res?.announcements) ? res.announcements : []);
       setTitle('');
       setMessage('');
       setConfirmingAll(false);
       onNotify(
         res.recipientCount === 1
-          ? `Sent in-app message to ${res.announcement.targetUsername ?? '1 member'}.`
+          ? `Sent in-app message to ${res.announcement?.targetUsername ?? '1 member'}.`
           : `Sent in-app announcement to ${res.recipientCount} members.`
       );
       onSent?.();
@@ -235,7 +273,7 @@ export default function AdminContactPanel({ onSent, onNotify }: AdminContactPane
   async function handleDeleteAnnouncement(id: string) {
     try {
       const res = await deleteAdminAnnouncement(id);
-      setAnnouncements(res.announcements);
+      setAnnouncements(Array.isArray(res?.announcements) ? res.announcements : []);
       onNotify('Removed announcement from sent history.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not remove announcement.');

@@ -20,3 +20,8 @@ drop trigger if exists app_store_updated_at on public.app_store;
 create trigger app_store_updated_at
 before update on public.app_store
 for each row execute function public.touch_app_store_updated_at();
+
+revoke all on table public.app_store from anon, authenticated;
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.app_store to service_role;
+
