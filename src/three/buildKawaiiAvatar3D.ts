@@ -1446,6 +1446,107 @@ function buildFox(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Te
   });
 }
 
+/** Properly constructed closed hardcover book with overhanging boards, rounded spine, and clearly visible recessed cream pages. */
+function makeStackedBookGroup(
+  width: number,
+  depth: number,
+  height: number,
+  coverColor: number,
+  goldColor = 0xdca93c
+): THREE.Group {
+  const g = new THREE.Group();
+  const coverMat = makeVinylMat(coverColor, null, { roughness: 0.58, clearcoat: 0.12 });
+  const pageMat = makeVinylMat(0xf7eed8, null, { roughness: 0.9 });
+  const goldMat = makeVinylMat(goldColor, null, { roughness: 0.3, metalness: 0.72 });
+
+  const boardT = 0.026;
+  const bottom = new THREE.Mesh(new THREE.BoxGeometry(width, boardT, depth), coverMat);
+  bottom.position.y = boardT * 0.5;
+  g.add(bottom);
+
+  const top = new THREE.Mesh(new THREE.BoxGeometry(width, boardT, depth), coverMat);
+  top.position.y = height - boardT * 0.5;
+  g.add(top);
+
+  // Spine along the left (-X) side with subtle gold bands
+  const spineW = 0.04;
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(spineW, height, depth), coverMat);
+  spine.position.set(-width * 0.5 + spineW * 0.5, height * 0.5, 0);
+  g.add(spine);
+
+  const spineCap = new THREE.Mesh(new THREE.CylinderGeometry(height * 0.5, height * 0.5, depth, 14), coverMat);
+  spineCap.rotation.x = Math.PI / 2;
+  spineCap.scale.set(0.32, 1, 1);
+  spineCap.position.set(-width * 0.5 + 0.008, height * 0.5, 0);
+  g.add(spineCap);
+
+  [-depth * 0.28, depth * 0.28].forEach((sz) => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.022, height * 0.96, 0.032), goldMat);
+    band.position.set(-width * 0.5 - 0.004, height * 0.5, sz);
+    g.add(band);
+  });
+
+  // Recessed cream page block clearly visible on front (+Z), right (+X), and back (-Z)!
+  const pageW = width - spineW - 0.035;
+  const pageD = depth - 0.07;
+  const pageH = height - boardT * 2 + 0.002;
+  const pages = new THREE.Mesh(new THREE.BoxGeometry(pageW, pageH, pageD), pageMat);
+  pages.position.set(-width * 0.5 + spineW + pageW * 0.5, height * 0.5, 0);
+  g.add(pages);
+
+  return g;
+}
+
+/** Properly spine-hinged open hardcover book: covers meet cleanly at x=0, curve gently toward character (-Z), pages sit on reading side, decal attaches flush to cover! */
+function makeOpenBookGroup(
+  bag: DisposableTextureBag,
+  options: {
+    pageWidth: number;
+    pageHeight: number;
+    coverColor: number;
+    openAngle?: number;
+    decal?: EmblemKind;
+    decalSize?: number;
+    decalSide?: -1 | 1;
+  }
+): THREE.Group {
+  const { pageWidth: w, pageHeight: h, coverColor, openAngle = 0.34, decal, decalSize = 0.19, decalSide = 1 } = options;
+  const book = new THREE.Group();
+  const coverMat = makeVinylMat(coverColor, null, { roughness: 0.62, clearcoat: 0.08 });
+  const pageMat = makeVinylMat(0xfbf5e6, null, { roughness: 0.88 });
+
+  // Rounded central spine binding joining both halves seamlessly
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, h + 0.004, 16), coverMat);
+  spine.position.set(0, 0, 0.008);
+  book.add(spine);
+
+  ([-1, 1] as const).forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 0, 0);
+    // Positive angle for right (+X) and negative for left (-X) folds BOTH halves toward -Z (facing character)!
+    pivot.rotation.y = side * openAngle;
+
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), coverMat);
+    cover.position.set(side * (w * 0.5), 0, 0);
+    pivot.add(cover);
+
+    // Cream page block on the character's reading side (-Z), peeking slightly past thickness for clear layered book silhouette
+    const pageW = w - 0.036;
+    const pageH = h - 0.038;
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(pageW, pageH, 0.046), pageMat);
+    pages.position.set(side * (pageW * 0.5 + 0.008), 0, -0.038);
+    pivot.add(pages);
+
+    if (decal && side === decalSide) {
+      addEmblemDecal(pivot, bag, decal, [side * (w * 0.5), 0, 0.019], decalSize, [0, 0, 0]);
+    }
+
+    book.add(pivot);
+  });
+
+  return book;
+}
+
 /** 7. STUDY OWL — Mocha owl perched on 2 stacked books, mortarboard cap + gold tassel, oversized round glasses, open leaf book! */
 function buildOwl(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Texture) {
   const brownMat = makePlushMat(0x7c5339, plush, { roughness: 0.92, sheen: 0.72, bumpScale: 0.02 });
@@ -1454,26 +1555,18 @@ function buildOwl(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Te
   const goldMat = makeVinylMat(0xdca93c, null, { roughness: 0.24, metalness: 0.88, clearcoat: 0.6 });
   const beakMat = makeVinylMat(0xdc932a, null, { roughness: 0.36, clearcoat: 0.4 });
 
-  // TWO STACKED HARDCOVER STUDY BOOKS under owl!
-  const b1 = new THREE.Group();
-  b1.position.set(0, 0.08, 0.04);
-  b1.rotation.y = 0.16;
-  b1.add(new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.15, 1.04), makeVinylMat(0x363a4d, null, { roughness: 0.62 })));
-  const b1Pages = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.11, 0.96), makeVinylMat(0xf5ead2, null, { roughness: 0.88 }));
-  b1Pages.position.x = 0.04;
-  b1.add(b1Pages);
+  // TWO STACKED HARDCOVER STUDY BOOKS resting solidly on the plinth (y=0..0.15 and y=0.15..0.30)!
+  const b1 = makeStackedBookGroup(1.42, 1.04, 0.15, 0x363a4d);
+  b1.position.set(0, 0.0, 0.04);
+  b1.rotation.y = 0.22;
   group.add(b1);
 
-  const b2 = new THREE.Group();
-  b2.position.set(0.04, 0.23, 0.0);
+  const b2 = makeStackedBookGroup(1.24, 0.92, 0.15, 0x7e5a3b);
+  b2.position.set(0.03, 0.15, 0.0);
   b2.rotation.y = -0.18;
-  b2.add(new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.15, 0.92), makeVinylMat(0x7e5a3b, null, { roughness: 0.62 })));
-  const b2Pages = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.11, 0.84), makeVinylMat(0xf5ead2, null, { roughness: 0.88 }));
-  b2Pages.position.x = 0.04;
-  b2.add(b2Pages);
   group.add(b2);
 
-  // Round fluffy owl body resting squarely on top book (y=0.305)
+  // Round fluffy owl body resting squarely on top book (y=0.30)
   const owlBaseY = 0.3;
   const body = new THREE.Mesh(makePearBodyGeo(0.62, 1.18, 0.44), brownMat);
   body.position.set(0, owlBaseY, 0);
@@ -1522,10 +1615,16 @@ function buildOwl(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Te
     g1.position.set(side * 0.21, owlBaseY + 0.82, 0.6);
     group.add(g1);
 
-    const wing = new THREE.Mesh(makeSoftPuffGeo(0.14, 0.34, 0.26, 0.68), makePlushMat(0x5e3c28, plush));
-    wing.position.set(side * 0.54, owlBaseY + 0.34, 0.16);
-    wing.rotation.set(0.45, 0, side * 0.36);
+    const wing = new THREE.Mesh(makeSoftPuffGeo(0.14, 0.34, 0.25, 0.68), makePlushMat(0x5e3c28, plush));
+    wing.position.set(side * 0.54, owlBaseY + 0.38, 0.08);
+    wing.rotation.set(0.18, 0, side * -0.22);
     group.add(wing);
+
+    // Cute orange owl feet perched cleanly on top of the stacked study book!
+    const foot = new THREE.Mesh(makeSoftPuffGeo(0.14, 0.065, 0.16, 0.7), beakMat);
+    foot.position.set(side * 0.24, owlBaseY + 0.04, 0.36);
+    foot.rotation.y = side * 0.22;
+    group.add(foot);
   });
 
   const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.08, 10), darkMat);
@@ -1558,24 +1657,6 @@ function buildOwl(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Te
   tasselEnd.position.set(-0.5, -0.25, 0.12);
   cap.add(tasselEnd);
   group.add(cap);
-
-  // OPEN hardcover study book held in front with leaf emblem!
-  const openBook = new THREE.Group();
-  openBook.position.set(0, owlBaseY + 0.25, 0.56);
-  openBook.rotation.set(-0.34, 0, 0);
-  [-1, 1].forEach((side) => {
-    const cov = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.045), makeVinylMat(0x3f2c1f, null, { roughness: 0.65 }));
-    cov.position.set(side * 0.23, 0, 0);
-    cov.rotation.y = side * -0.45;
-    openBook.add(cov);
-
-    const pg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.03), makeVinylMat(0xfff6e5, null, { roughness: 0.92 }));
-    pg.position.set(side * 0.22, 0.01, -0.025);
-    pg.rotation.y = side * -0.45;
-    openBook.add(pg);
-  });
-  addEmblemDecal(openBook, bag, 'leaf-white', [0.24, 0.0, 0.12], 0.2, [0, 0.45, 0]);
-  group.add(openBook);
 }
 
 /** 8. BOBA BEAR — Extra-chubby round warm brown teddy hugging giant iced milk-tea boba cup with bear logo! */
@@ -1865,15 +1946,21 @@ function buildPumpkinHedgehog(group: THREE.Group, bag: DisposableTextureBag, plu
   face.position.set(0, 1.14, 0.22);
   group.add(face);
 
-  // Layered spiky brown fur quills fanning out behind hood & sides
+  // Layered spiky brown fur quills fanning OUTWARD behind hood & sides
+  const quillOut = new THREE.Vector3();
   for (let row = 0; row < 4; row++) {
     const count = 7 + row;
     for (let i = 0; i < count; i++) {
-      const ang = -Math.PI * 0.54 + (i / (count - 1)) * Math.PI * 1.08;
+      const ang = -Math.PI * 0.56 + (i / (count - 1)) * Math.PI * 1.12;
       const quill = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.34, 12), quillMat);
       const r = 0.62 - Math.abs(row - 1.5) * 0.04;
-      quill.position.set(Math.sin(ang) * r, 0.56 + row * 0.29, -Math.cos(ang) * r * 0.72 - 0.14);
-      quill.rotation.set(-0.85, -ang * 0.55, ang * 0.88);
+      const qx = Math.sin(ang) * r;
+      const qy = 0.56 + row * 0.29;
+      const qz = -Math.cos(ang) * r * 0.72 - 0.14;
+      quill.position.set(qx, qy, qz);
+      quillOut.set(qx * 2.1, qy + 0.12 + row * 0.08, qz - 0.7);
+      quill.lookAt(quillOut);
+      quill.rotateX(Math.PI / 2);
       group.add(quill);
     }
   }
@@ -1926,119 +2013,197 @@ function buildPumpkinHedgehog(group: THREE.Group, bag: DisposableTextureBag, plu
   addSittingPaws(group, 0x8a5634, plush, { y: 0.1, x: 0.26, z: 0.36, rx: 0.14, ry: 0.11, rz: 0.15 });
 }
 
-/** 12. YUZU SHIBA — Golden shiba puppy, happy smile tongue, green paw bandana, yuzu citrus on head! */
+/** 12. YUZU SHIBA — Clean plush golden shiba puppy, draped paw bandana, curled cream-tip tail, balanced yuzu citrus! */
 function buildYuzuShiba(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Texture) {
   const goldMat = makePlushMat(0xe7a24f, plush, { roughness: 0.88, sheen: 0.78, sheenColor: 0xffeacc });
-  const creamMat = makePlushMat(0xfff4e1, plush, { roughness: 0.9, sheen: 0.7 });
-  const bandanaMat = makePlushMat(0x5b8241, plush, { roughness: 0.88, sheen: 0.6 });
+  const creamMat = makePlushMat(0xfff4e1, plush, { roughness: 0.9, sheen: 0.72 });
   const noseMat = makeVinylMat(0x281b15, null, { roughness: 0.12, clearcoat: 1 });
-  const tongueMat = makeVinylMat(0xe87b88, null, { roughness: 0.38, clearcoat: 0.35 });
+  const tongueMat = makeVinylMat(0xe87b88, null, { roughness: 0.36, clearcoat: 0.35 });
 
-  // Cozy sitting body + cream chest fluff
-  const body = new THREE.Mesh(makePearBodyGeo(0.56, 1.0, 0.34), goldMat);
+  // Clean chunky sitting Shiba body + soft cream chest puff
+  const body = new THREE.Mesh(makePearBodyGeo(0.58, 0.96, 0.35), goldMat);
   body.position.set(0, 0.04, -0.02);
   group.add(body);
-  const chest = new THREE.Mesh(makeSoftPuffGeo(0.36, 0.38, 0.24, 0.74), creamMat);
-  chest.position.set(0, 0.46, 0.32);
+  const chest = new THREE.Mesh(makeSoftPuffGeo(0.36, 0.34, 0.22, 0.78), creamMat);
+  chest.position.set(0, 0.42, 0.3);
   group.add(chest);
 
-  // Front sitting legs
+  // Soft tucked haunches + grounded cream sitting paws resting flush on plinth (zero sunken tubes!)
   [-1, 1].forEach((side) => {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.36, 10, 14), creamMat);
-    leg.position.set(side * 0.21, 0.24, 0.32);
-    leg.rotation.x = -0.06;
-    group.add(leg);
-    const hip = new THREE.Mesh(makeSoftPuffGeo(0.22, 0.24, 0.2, 0.75), goldMat);
-    hip.position.set(side * 0.35, 0.28, 0.08);
-    group.add(hip);
+    const haunch = new THREE.Mesh(makeSoftPuffGeo(0.19, 0.2, 0.24, 0.76), goldMat);
+    haunch.position.set(side * 0.34, 0.22, 0.14);
+    group.add(haunch);
+
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.22, 10, 14), goldMat);
+    arm.position.set(side * 0.42, 0.56, 0.2);
+    arm.rotation.set(0.36, 0, side * 0.26);
+    group.add(arm);
   });
+  addSittingPaws(group, 0xfff4e1, plush, { y: 0.13, x: 0.28, z: 0.36, rx: 0.18, ry: 0.13, rz: 0.2, yaw: 0.22 });
 
-  // Soft chubby shiba head with cream lower cheeks
-  const head = new THREE.Mesh(makeChibiHeadGeo(0.56, 0.47, 0.5, 0.22), goldMat);
-  head.position.set(0, 1.32, 0.04);
+  // Soft chubby Shiba head with clean nested cream muzzle
+  const head = new THREE.Mesh(makeChibiHeadGeo(0.55, 0.46, 0.5, 0.2), goldMat);
+  head.position.set(0, 1.3, 0.04);
   group.add(head);
-  const muzzlePatch = new THREE.Mesh(makeSoftPuffGeo(0.42, 0.24, 0.28, 0.72), creamMat);
-  muzzlePatch.position.set(0, 1.15, 0.28);
-  group.add(muzzlePatch);
+  const muzzle = new THREE.Mesh(makeSoftPuffGeo(0.34, 0.18, 0.22, 0.78), creamMat);
+  muzzle.position.set(0, 1.15, 0.36);
+  group.add(muzzle);
 
-  // Pointy rounded shiba ears with cream insides
+  // Pointy rounded Shiba ears with soft cream inner fur
   [-1, 1].forEach((side) => {
-    const ear = new THREE.Mesh(makeBeveledEarGeo(0.3, 0.38, 0.1), goldMat);
-    ear.position.set(side * 0.38, 1.72, 0.02);
-    ear.rotation.z = side * -0.3;
+    const ear = new THREE.Mesh(makeBeveledEarGeo(0.28, 0.38, 0.095), goldMat);
+    ear.position.set(side * 0.36, 1.7, 0.02);
+    ear.rotation.z = side * -0.32;
     group.add(ear);
-    const earIn = new THREE.Mesh(makeBeveledEarGeo(0.16, 0.22, 0.04), creamMat);
-    earIn.position.set(side * 0.37, 1.7, 0.08);
-    earIn.rotation.z = side * -0.3;
+    const earIn = new THREE.Mesh(makeBeveledEarGeo(0.15, 0.22, 0.04), creamMat);
+    earIn.position.set(side * 0.355, 1.68, 0.075);
+    earIn.rotation.z = side * -0.32;
     group.add(earIn);
-    // Cute cream eyebrows
-    const brow = new THREE.Mesh(makeSoftPuffGeo(0.065, 0.042, 0.032, 0.72), creamMat);
-    brow.position.set(side * 0.18, 1.5, 0.48);
+    // Iconic cream dot eyebrows
+    const brow = new THREE.Mesh(makeSoftPuffGeo(0.06, 0.038, 0.03, 0.72), creamMat);
+    brow.position.set(side * 0.19, 1.49, 0.47);
     brow.rotation.z = side * -0.22;
     group.add(brow);
   });
 
-  // Green triangle bandana with crisp white paw decal!
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.08, 16, 36), bandanaMat);
-  collar.position.set(0, 0.88, 0.04);
-  collar.rotation.x = Math.PI / 2 + 0.1;
-  group.add(collar);
-  const bibShape = new THREE.Shape();
-  bibShape.moveTo(-0.34, 0.16);
-  bibShape.quadraticCurveTo(0, 0.22, 0.34, 0.16);
-  bibShape.quadraticCurveTo(0.08, -0.22, 0, -0.28);
-  bibShape.quadraticCurveTo(-0.08, -0.22, -0.34, 0.16);
-  const bibGeo = new THREE.ExtrudeGeometry(bibShape, {
-    depth: 0.06,
-    bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.02,
-    bevelSegments: 4,
+  // Sculpted draped sage-green fabric bandana wrapping smoothly below chin & around chest
+  const bandanaClothMat = makePlushMat(0x5b8241, plush, {
+    roughness: 0.92,
+    sheen: 0.78,
+    sheenColor: 0xd9e8c8,
+    side: THREE.DoubleSide,
   });
-  bibGeo.center();
-  const bib = new THREE.Mesh(bibGeo, bandanaMat);
-  bib.position.set(0, 0.72, 0.44);
-  bib.rotation.x = -0.18;
-  group.add(bib);
-  addEmblemDecal(group, bag, 'paw-white', [0, 0.71, 0.51], 0.22, [-0.18, 0, 0]);
+  const trimMat = makePlushMat(0xf4ead2, plush, { roughness: 0.88, sheen: 0.6 });
 
-  // Curled fluffy shiba tail
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.064, 16, 44), bandanaClothMat);
+  collar.position.set(0, 0.87, 0.02);
+  collar.rotation.x = Math.PI / 2 + 0.08;
+  group.add(collar);
+
+  // Cute tied knot & two small trailing cloth ends at the back of the neck
+  const knot = new THREE.Mesh(makeSoftPuffGeo(0.08, 0.068, 0.065, 0.75), bandanaClothMat);
+  knot.position.set(0, 0.89, -0.39);
+  group.add(knot);
+  [-1, 1].forEach((side) => {
+    const tieTail = new THREE.Mesh(makeSoftPuffGeo(0.052, 0.125, 0.028, 0.6), bandanaClothMat);
+    tieTail.position.set(side * 0.08, 0.79, -0.45);
+    tieTail.rotation.set(0.38, side * 0.2, side * -0.42);
+    group.add(tieTail);
+  });
+
+  const bandanaPoint = (u: number, v: number, target = new THREE.Vector3()): THREE.Vector3 => {
+    const halfPhi = 0.84 * Math.pow(Math.max(0, 1 - v), 0.78);
+    const phi = u * halfPhi;
+    const y = 0.86 - v * 0.4 + u * u * 0.026 * (1 - v);
+    const frontR = 0.45 + Math.sin(v * Math.PI * 0.66) * 0.115;
+    const sidePull = 0.02 * Math.sin(phi) * Math.sin(phi);
+    const r = frontR - sidePull;
+    return target.set(r * Math.sin(phi), y, r * Math.cos(phi) + 0.01);
+  };
+
+  const rows = 14;
+  const cols = 22;
+  const bPos: number[] = [];
+  const bUvs: number[] = [];
+  const bIdx: number[] = [];
+  const tmpPt = new THREE.Vector3();
+  for (let i = 0; i <= rows; i++) {
+    const v = i / rows;
+    for (let j = 0; j <= cols; j++) {
+      const u = (j / cols) * 2 - 1;
+      bandanaPoint(u, v, tmpPt);
+      bPos.push(tmpPt.x, tmpPt.y, tmpPt.z);
+      bUvs.push(j / cols, v);
+    }
+  }
+  const stride = cols + 1;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const a = i * stride + j;
+      const b = a + 1;
+      const c = (i + 1) * stride + j;
+      const d = c + 1;
+      bIdx.push(a, c, b);
+      bIdx.push(b, c, d);
+    }
+  }
+  const bandanaGeo = new THREE.BufferGeometry();
+  bandanaGeo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+  bandanaGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bUvs, 2));
+  bandanaGeo.setIndex(bIdx);
+  bandanaGeo.computeVertexNormals();
+  group.add(new THREE.Mesh(bandanaGeo, bandanaClothMat));
+
+  // Cream stitched border trim + rounded tip bead
+  [-1, 1].forEach((edgeU) => {
+    const edgePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 12; i++) edgePts.push(bandanaPoint(edgeU, i / 12));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts), 20, 0.016, 8, false), trimMat));
+  });
+  const tipBead = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 10), trimMat);
+  tipBead.position.copy(bandanaPoint(0, 1));
+  group.add(tipBead);
+
+  // Flush white paw emblem aligned directly to the curved cloth slope
+  const pTop = bandanaPoint(0, 0.25);
+  const pBot = bandanaPoint(0, 0.55);
+  const pMid = bandanaPoint(0, 0.4);
+  const slopeAngle = Math.atan2(pBot.z - pTop.z, pTop.y - pBot.y);
+  addEmblemDecal(group, bag, 'paw-white', [0, pMid.y, pMid.z + 0.008], 0.17, [-slopeAngle, 0, 0]);
+
+  // Iconic curled fluffy Shiba tail ending cleanly in a soft cream tip puff at the true end!
   const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.22, -0.44),
-    new THREE.Vector3(-0.22, 0.48, -0.76),
-    new THREE.Vector3(-0.16, 0.82, -0.68),
-    new THREE.Vector3(-0.04, 0.76, -0.46),
+    new THREE.Vector3(0, 0.24, -0.44),
+    new THREE.Vector3(-0.08, 0.52, -0.78),
+    new THREE.Vector3(-0.14, 0.86, -0.68),
+    new THREE.Vector3(-0.05, 0.94, -0.44),
   ]);
-  group.add(new THREE.Mesh(makeTaperedStrandGeo(tailCurve, (t) => 0.165 * (1 - t * 0.25), 26, 14), goldMat));
+  group.add(
+    new THREE.Mesh(
+      makeTaperedStrandGeo(tailCurve, (t) => 0.155 + Math.sin(t * Math.PI * 0.7) * 0.03 - t * 0.045, 28, 16),
+      goldMat
+    )
+  );
+  const shibaTailTip = new THREE.Mesh(makeSoftPuffGeo(0.115, 0.115, 0.115, 0.82), creamMat);
+  shibaTailTip.position.set(-0.05, 0.94, -0.44);
+  group.add(shibaTailTip);
 
-  // Tiny plump golden yuzu citrus fruit balanced on head!
+  // Balanced golden yuzu citrus fruit nestled cleanly on top of head!
+  const yuzuGroup = new THREE.Group();
+  yuzuGroup.position.set(0, 1.85, 0.06);
+  yuzuGroup.rotation.z = -0.08;
   const yuzu = new THREE.Mesh(
-    makeSoftPuffGeo(0.185, 0.16, 0.185, 0.86),
+    makeSoftPuffGeo(0.175, 0.15, 0.175, 0.86),
     makeVinylMat(0xf5b82e, plush, { roughness: 0.34, clearcoat: 0.48, bumpScale: 0.012 })
   );
-  yuzu.position.set(0, 1.9, 0.08);
-  group.add(yuzu);
-  const yStem = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.055, 6, 8), makeVinylMat(0x526b32, null));
-  yStem.position.set(0, 2.06, 0.08);
-  group.add(yStem);
-  const leaf = new THREE.Mesh(makeLeafGeo(0.19, 0.08), makeVinylMat(0x5a8c3c, null, { roughness: 0.46 }));
-  leaf.position.set(0.02, 2.06, 0.08);
-  leaf.rotation.set(0.25, 0.3, 0.55);
-  group.add(leaf);
+  yuzuGroup.add(yuzu);
+  const yStem = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.05, 6, 8), makeVinylMat(0x526b32, null));
+  yStem.position.set(0, 0.155, 0);
+  yuzuGroup.add(yStem);
+  const leaf = new THREE.Mesh(makeLeafGeo(0.18, 0.075), makeVinylMat(0x5a8c3c, null, { roughness: 0.46 }));
+  leaf.position.set(0.015, 0.16, 0);
+  leaf.rotation.set(0.22, 0.3, 0.52);
+  yuzuGroup.add(leaf);
+  group.add(yuzuGroup);
 
-  // Joyful smiling mouth + pink tongue + `^ ^` happy eyes!
-  const nose = new THREE.Mesh(makeSoftPuffGeo(0.068, 0.048, 0.052, 0.68), noseMat);
-  nose.position.set(0, 1.24, 0.57);
+  // Clean sweet Shiba nose, `w` smile, peeking pink tongue & joyful happy eyes!
+  const nose = new THREE.Mesh(makeSoftPuffGeo(0.062, 0.044, 0.046, 0.68), noseMat);
+  nose.position.set(0, 1.21, 0.58);
   group.add(nose);
-  const openMouth = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 14), makeVinylMat(0x592622, null, { roughness: 0.45 }));
-  openMouth.scale.set(1.05, 0.9, 0.55);
-  openMouth.position.set(0, 1.11, 0.51);
-  group.add(openMouth);
-  const tongue = new THREE.Mesh(makeSoftPuffGeo(0.068, 0.072, 0.04, 0.72), tongueMat);
-  tongue.position.set(0, 1.07, 0.555);
+  addSmileMouth(group, [0, 1.13, 0.56], 0.13, 0x3a2419, true, 0.012);
+  const tongue = new THREE.Mesh(makeSoftPuffGeo(0.052, 0.06, 0.032, 0.72), tongueMat);
+  tongue.position.set(0, 1.08, 0.55);
   group.add(tongue);
-  addSmileMouth(group, [0, 1.16, 0.55], 0.135, 0x3a2419, true, 0.012);
-  addKawaiiEyes(group, bag, { y: 1.36, z: 0.52, spread: 0.24, radius: 0.085, mode: 'happy', blushColor: '#F39B8F', blushSpread: 0.36, blushYOffset: -0.14 });
+  addKawaiiEyes(group, bag, {
+    y: 1.35,
+    z: 0.515,
+    spread: 0.24,
+    radius: 0.08,
+    mode: 'happy',
+    blushColor: '#F39B8F',
+    blushSpread: 0.36,
+    blushYOffset: -0.14,
+  });
 }
 
 /** 13. STARLIGHT CAT — Fluffy silver-white tabby kitten, navy wizard hat & starry cape, glowing yellow star! */
@@ -2064,41 +2229,44 @@ function buildStarlightCat(group: THREE.Group, bag: DisposableTextureBag, plush:
   body.position.set(0, 0.04, 0.02);
   group.add(body);
 
-  // Flowing navy starry wizard cape draping behind & around shoulders
+  // Flowing navy starry wizard cape open cleanly in FRONT (+Z), draping over shoulders & back!
   const capePts = [
     new THREE.Vector2(0.84, 0.04),
     new THREE.Vector2(0.76, 0.28),
     new THREE.Vector2(0.62, 0.62),
     new THREE.Vector2(0.45, 0.94),
   ];
-  const cape = new THREE.Mesh(new THREE.LatheGeometry(capePts, 40, Math.PI * 0.16, Math.PI * 1.68), capeMat);
+  const cape = new THREE.Mesh(new THREE.LatheGeometry(capePts, 44, Math.PI * 0.22, Math.PI * 1.56), capeMat);
   cape.position.set(0, 0.04, -0.02);
-  cape.rotation.y = Math.PI * 0.5;
   group.add(cape);
 
-  // Soft gold cape hem trim
-  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.022, 10, 46, Math.PI * 1.56), goldMat);
-  hem.rotation.set(Math.PI / 2, 0, Math.PI * 0.72);
-  hem.position.set(0, 0.09, -0.02);
+  // Soft gold cape hem trim aligned exactly with the front cape opening
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.022, 10, 56, Math.PI * 1.56), goldMat);
+  hem.rotation.set(Math.PI / 2, 0, Math.PI * 0.7222);
+  hem.position.set(0, 0.1, -0.02);
   group.add(hem);
 
-  // Gold star clasp at throat!
+  // Gold collar rim & star clasp at throat!
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.455, 0.026, 10, 44, Math.PI * 1.56), goldMat);
+  collar.rotation.set(Math.PI / 2, 0, Math.PI * 0.7222);
+  collar.position.set(0, 0.96, -0.02);
+  group.add(collar);
   const clasp = new THREE.Mesh(makeStarGeo(0.115, 0.056, 0.03), goldMat);
-  clasp.position.set(0, 0.86, 0.44);
+  clasp.position.set(0, 0.89, 0.44);
   group.add(clasp);
 
-  // Graceful curling tabby kitten tail peeking past the starry cape!
+  // Graceful curling tabby kitten tail sweeping cleanly outside the back-left cape edge!
   const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.18, 0.22, -0.44),
-    new THREE.Vector3(-0.66, 0.3, -0.66),
-    new THREE.Vector3(-0.92, 0.62, -0.48),
-    new THREE.Vector3(-0.86, 0.96, -0.24),
+    new THREE.Vector3(-0.08, 0.22, -0.44),
+    new THREE.Vector3(-0.56, 0.26, -0.78),
+    new THREE.Vector3(-0.88, 0.56, -0.62),
+    new THREE.Vector3(-0.84, 0.96, -0.32),
   ]);
   group.add(
-    new THREE.Mesh(makeTaperedStrandGeo(tailCurve, (t) => 0.115 * (1 - t * 0.28), 26, 14), tabbyMat)
+    new THREE.Mesh(makeTaperedStrandGeo(tailCurve, (t) => 0.115 * (1 - t * 0.34), 28, 14), tabbyMat)
   );
-  const tailTip = new THREE.Mesh(makeSoftPuffGeo(0.092, 0.092, 0.092, 0.8), furMat);
-  tailTip.position.set(-0.86, 0.96, -0.24);
+  const tailTip = new THREE.Mesh(makeSoftPuffGeo(0.088, 0.095, 0.088, 0.82), furMat);
+  tailTip.position.set(-0.84, 0.96, -0.32);
   group.add(tailTip);
 
   // Fluffy round kitten head with soft grey forehead fur crown
@@ -2146,6 +2314,11 @@ function buildStarlightCat(group: THREE.Group, bag: DisposableTextureBag, plush:
   );
   hatGroup.add(hatCone);
 
+  const hatBand = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.036, 12, 38), goldMat);
+  hatBand.rotation.x = Math.PI / 2;
+  hatBand.position.set(-0.005, 0.05, 0);
+  hatGroup.add(hatBand);
+
   // Scattered tiny golden stars on the wizard hat & cape!
   [
     [0.14, 0.22, 0.34, 0.055],
@@ -2162,15 +2335,17 @@ function buildStarlightCat(group: THREE.Group, bag: DisposableTextureBag, plush:
   group.add(hatGroup);
 
   [
-    [-0.44, 0.42, 0.36, 0.048],
-    [0.44, 0.46, 0.34, 0.048],
-    [-0.56, 0.24, -0.22, 0.052],
-    [0.54, 0.28, -0.2, 0.052],
-    [0, 0.5, -0.62, 0.062],
+    [-0.728, 0.42, 0.072, 0.05],
+    [0.72, 0.44, 0.071, 0.05],
+    [-0.607, 0.28, -0.523, 0.055],
+    [0.597, 0.32, -0.514, 0.055],
+    [0.0, 0.52, -0.713, 0.064],
+    [-0.283, 0.68, -0.576, 0.044],
+    [0.283, 0.68, -0.576, 0.044],
   ].forEach(([sx, sy, sz, sr]) => {
     const s = new THREE.Mesh(makeStarGeo(sr, sr * 0.48, 0.014), goldMat);
     s.position.set(sx, sy, sz);
-    s.lookAt(sx * 2.5, sy, sz * 2.5);
+    s.lookAt(sx * 2.5, sy + 0.15, (sz + 0.02) * 2.5 - 0.02);
     group.add(s);
   });
 
@@ -2209,13 +2384,23 @@ function buildMatchaOtter(group: THREE.Group, bag: DisposableTextureBag, plush: 
   hoodRoll.rotation.x = Math.PI / 2 - 0.1;
   group.add(hoodRoll);
 
-  // Plump otter tail curving out to the left!
+  // Tapered slightly flattened river-otter rudder tail sweeping smoothly from behind!
   const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.26, 0.18, -0.32),
-    new THREE.Vector3(-0.56, 0.14, -0.26),
-    new THREE.Vector3(-0.72, 0.18, -0.08),
+    new THREE.Vector3(0, 0.22, -0.36),
+    new THREE.Vector3(-0.34, 0.17, -0.68),
+    new THREE.Vector3(-0.68, 0.16, -0.54),
+    new THREE.Vector3(-0.84, 0.19, -0.26),
   ]);
-  group.add(new THREE.Mesh(makeTaperedStrandGeo(tailCurve, (t) => 0.16 * (1 - t * 0.2), 20, 14), furMat));
+  const otterTail = new THREE.Mesh(
+    makeTaperedStrandGeo(tailCurve, (t) => 0.2 * (1 - t * 0.72), 28, 16),
+    furMat
+  );
+  otterTail.scale.y = 0.72;
+  otterTail.position.y = 0.06;
+  group.add(otterTail);
+  const otterTailTip = new THREE.Mesh(makeSoftPuffGeo(0.064, 0.046, 0.064, 0.8), furMat);
+  otterTailTip.position.set(-0.84, 0.19 * 0.72 + 0.06, -0.26);
+  group.add(otterTailTip);
 
   // Round otter head + lighter tan muzzle
   const head = new THREE.Mesh(makeChibiHeadGeo(0.56, 0.45, 0.5, 0.18), furMat);
@@ -2243,32 +2428,32 @@ function buildMatchaOtter(group: THREE.Group, bag: DisposableTextureBag, plush: 
   visor.position.set(0, 1.45, 0.45);
   visor.rotation.x = 0.18;
   group.add(visor);
-  addEmblemDecal(group, bag, 'leaf-circle', [0, 1.69, 0.48], 0.22, [-0.42, 0, 0]);
+  addEmblemDecal(group, bag, 'leaf-circle', [0, 1.72, 0.515], 0.22, [-0.52, 0, 0]);
 
   // Delicate dark whiskers
   const whiskMat = new THREE.MeshBasicMaterial({ color: 0x3b261b });
   [-1, 1].forEach((side) => {
     [-0.025, 0.025].forEach((oy, idx) => {
       const wCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.24, 1.18 + oy, 0.5),
-        new THREE.Vector3(side * 0.52, 1.16 + oy * 1.8 - idx * 0.02, 0.42),
+        new THREE.Vector3(side * 0.24, 1.18 + oy, 0.56),
+        new THREE.Vector3(side * 0.52, 1.16 + oy * 1.8 - idx * 0.02, 0.45),
       ]);
       group.add(new THREE.Mesh(new THREE.TubeGeometry(wCurve, 8, 0.009, 6, false), whiskMat));
     });
   });
 
-  // Nose + happy smiling mouth with pink tongue
+  // Nose + happy smiling mouth with pink tongue (pushed cleanly past muzzle z=0.62)
   const nose = new THREE.Mesh(makeSoftPuffGeo(0.088, 0.055, 0.058, 0.65), noseMat);
-  nose.position.set(0, 1.24, 0.58);
+  nose.position.set(0, 1.25, 0.635);
   group.add(nose);
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.078, 14, 12), makeVinylMat(0x522520, null));
-  mouth.scale.set(1.0, 0.85, 0.5);
-  mouth.position.set(0, 1.1, 0.54);
+  mouth.scale.set(1.0, 0.85, 0.55);
+  mouth.position.set(0, 1.115, 0.595);
   group.add(mouth);
   const tongue = new THREE.Mesh(makeSoftPuffGeo(0.052, 0.052, 0.032, 0.72), tongueMat);
-  tongue.position.set(0, 1.07, 0.575);
+  tongue.position.set(0, 1.085, 0.62);
   group.add(tongue);
-  addSmileMouth(group, [0, 1.16, 0.57], 0.135, 0x3b2318, true, 0.012);
+  addSmileMouth(group, [0, 1.17, 0.618], 0.135, 0x3b2318, true, 0.012);
   addKawaiiEyes(group, bag, { y: 1.36, z: 0.52, spread: 0.24, radius: 0.072, blushColor: '#ECA09A', blushSpread: 0.36, blushYOffset: -0.14 });
 
   // Tall iced matcha latte held snugly in paws!
@@ -2415,7 +2600,7 @@ function buildAcornSquirrel(group: THREE.Group, bag: DisposableTextureBag, plush
   belly.position.set(0, 0.46, 0.34);
   group.add(belly);
 
-  // Huge lush curling squirrel tail rising tall behind body!
+  // Huge lush curling squirrel tail rising tall behind body with soft rounded plush tip!
   const tailCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.08, 0.26, -0.34),
     new THREE.Vector3(-0.46, 0.56, -0.66),
@@ -2423,10 +2608,13 @@ function buildAcornSquirrel(group: THREE.Group, bag: DisposableTextureBag, plush
     new THREE.Vector3(-0.36, 1.62, -0.44),
   ]);
   const tail = new THREE.Mesh(
-    makeTaperedStrandGeo(tailCurve, (t) => 0.28 + 0.1 * Math.sin(t * Math.PI), 32, 18),
+    makeTaperedStrandGeo(tailCurve, (t) => 0.16 + 0.22 * Math.sin(t * Math.PI * 0.85), 32, 18),
     furMat
   );
   group.add(tail);
+  const tailTipPuff = new THREE.Mesh(makeSoftPuffGeo(0.24, 0.24, 0.24, 0.82), furMat);
+  tailTipPuff.position.set(-0.36, 1.62, -0.44);
+  group.add(tailTipPuff);
 
   // Round squirrel head + bright cream cheeks
   const head = new THREE.Mesh(makeChibiHeadGeo(0.52, 0.44, 0.48, 0.2), furMat);
@@ -2562,8 +2750,6 @@ function buildStudyAxolotl(group: THREE.Group, bag: DisposableTextureBag, plush:
   const gillMat = makePlushMat(0xf07f9b, plush, { roughness: 0.86, sheen: 0.72 });
   const hoodieMat = makePlushMat(0x28324c, plush, { roughness: 0.88, sheen: 0.6, sheenColor: 0x9aa4c2 });
   const wireMat = makeVinylMat(0x3a2c2e, null, { roughness: 0.22, metalness: 0.8 });
-  const bookMat = makePlushMat(0x4b3326, plush, { roughness: 0.84, sheen: 0.4 });
-  const pageMat = makeVinylMat(0xfbf5e6, null, { roughness: 0.82 });
 
   // Cozy navy hoodie body
   const body = new THREE.Mesh(makePearBodyGeo(0.56, 0.96, 0.36), hoodieMat);
@@ -2574,13 +2760,23 @@ function buildStudyAxolotl(group: THREE.Group, bag: DisposableTextureBag, plush:
   hoodRim.rotation.x = Math.PI / 2 - 0.08;
   group.add(hoodRim);
 
-  // Cute pink stubby tail peeking on left!
+  // Cute pink tapered axolotl tail curving smoothly behind the hoodie!
   const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.24, 0.18, -0.26),
-    new THREE.Vector3(-0.56, 0.16, -0.14),
-    new THREE.Vector3(-0.7, 0.22, 0.06),
+    new THREE.Vector3(0, 0.2, -0.36),
+    new THREE.Vector3(-0.36, 0.18, -0.62),
+    new THREE.Vector3(-0.68, 0.19, -0.42),
+    new THREE.Vector3(-0.82, 0.22, -0.18),
   ]);
-  group.add(new THREE.Mesh(makeTaperedStrandGeo(tailCurve, (t) => 0.11 * (1 - t * 0.45), 16, 12), pinkMat));
+  const axTail = new THREE.Mesh(
+    makeTaperedStrandGeo(tailCurve, (t) => 0.135 * (1 - t * 0.68), 24, 14),
+    pinkMat
+  );
+  axTail.scale.y = 0.78;
+  axTail.position.y = 0.04;
+  group.add(axTail);
+  const axTailTip = new THREE.Mesh(makeSoftPuffGeo(0.055, 0.075, 0.085, 0.78), gillMat);
+  axTailTip.position.set(-0.82, 0.22 * 0.78 + 0.04, -0.18);
+  group.add(axTailTip);
 
   // Soft round pastel-pink axolotl head
   const head = new THREE.Mesh(makeChibiHeadGeo(0.56, 0.46, 0.48, 0.18), pinkMat);
@@ -2611,28 +2807,25 @@ function buildStudyAxolotl(group: THREE.Group, bag: DisposableTextureBag, plush:
   addKawaiiEyes(group, bag, { y: 1.26, z: 0.51, spread: 0.22, radius: 0.084, blushColor: '#F394A6', blushSpread: 0.36, blushYOffset: -0.14 });
   addSmileMouth(group, [0, 1.11, 0.545], 0.13, 0xa85a6c, false, 0.012);
 
-  // Open brown hardcover book with cream curved pages & golden leaf emblem!
-  const book = new THREE.Group();
-  book.position.set(0, 0.46, 0.52);
-  book.rotation.x = -0.35;
-  [-1, 1].forEach((side) => {
-    const cover = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.045), bookMat);
-    cover.position.set(side * 0.18, 0, 0);
-    cover.rotation.y = side * -0.38;
-    book.add(cover);
-    const page = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.38, 0.03), pageMat);
-    page.position.set(side * 0.16, 0.015, 0.04);
-    page.rotation.y = side * -0.38;
-    book.add(page);
+  // Open brown hardcover book with cream pages on reading side & flush golden leaf emblem!
+  const book = makeOpenBookGroup(bag, {
+    pageWidth: 0.38,
+    pageHeight: 0.4,
+    coverColor: 0x4b3326,
+    openAngle: 0.34,
+    decal: 'leaf-gold',
+    decalSize: 0.19,
+    decalSide: 1,
   });
-  addEmblemDecal(book, bag, 'leaf-gold', [0.18, -0.02, 0.1], 0.19, [0, 0.38, 0]);
+  book.position.set(0, 0.47, 0.62);
+  book.rotation.x = -0.28;
   group.add(book);
 
-  // Pink little feet & hands holding book
+  // Pink little feet & hands holding the outer edges of the book cleanly!
   addSittingPaws(group, 0xf8becb, plush, { y: 0.12, x: 0.28, z: 0.36, rx: 0.17, ry: 0.13, rz: 0.18 });
   [-1, 1].forEach((side) => {
     const paw = new THREE.Mesh(makeSoftPuffGeo(0.088, 0.075, 0.08, 0.72), pinkMat);
-    paw.position.set(side * 0.34, 0.46, 0.56);
+    paw.position.set(side * 0.37, 0.46, 0.52);
     group.add(paw);
   });
 }
