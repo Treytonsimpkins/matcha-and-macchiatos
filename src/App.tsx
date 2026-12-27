@@ -291,6 +291,7 @@ export default function App() {
   const [avatar3DModalOpen, setAvatar3DModalOpen] = useState(false);
   const [avatar3DKey, setAvatar3DKey] = useState<CharacterKey>('capy');
   const [viewingUsername, setViewingUsername] = useState<string | null>(null);
+  const [passwordResetToken, setPasswordResetToken] = useState<string | null>(null);
 
   const [toastMessage, setToastMessage] = useState('');
 
@@ -363,6 +364,20 @@ export default function App() {
       setLoadError(err instanceof Error ? err.message : 'Unable to load community posts.');
     } finally {
       setLoadingPosts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('resetToken');
+    if (token && token.length >= 32) {
+      setPasswordResetToken(token);
+      setAccountModalView('account');
+      setAccountModalOpen(true);
+      params.delete('resetToken');
+      const nextSearch = params.toString();
+      const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
     }
   }, []);
 
@@ -1294,9 +1309,9 @@ export default function App() {
                   <div className="rounded-2xl overflow-hidden border border-[#E5E2DC] bg-[#F3F1EC] aspect-[16/10] lg:aspect-auto lg:h-full min-h-[260px]">
                     <MediaImage
                       src={HERO_IMAGE}
-                      alt="Sunlit campus cafe oak table with iced matcha latte, ceramic macchiato, and open study notebook"
+                      alt="Backlit sage-green matcha addict sign on a warm cream textured wall"
                       fallbackTitle="Matcha & Macchiatos — Winter Edition"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover object-center"
                     />
                   </div>
                 </div>
@@ -1607,7 +1622,10 @@ export default function App() {
         stamps={passportStamps}
         weeklyStreak={weeklyStreak}
         notifications={notifications}
-        onClose={() => setAccountModalOpen(false)}
+        onClose={() => {
+          setAccountModalOpen(false);
+          setPasswordResetToken(null);
+        }}
         onAuthChange={handleAuthChange}
         onAdminStatusChange={setAdminStatus}
         onOpenNotification={handleOpenNotification}
@@ -1626,6 +1644,8 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onNotify={notify}
+        resetToken={passwordResetToken}
+        onResetTokenHandled={() => setPasswordResetToken(null)}
       />
 
       <Avatar3DModal

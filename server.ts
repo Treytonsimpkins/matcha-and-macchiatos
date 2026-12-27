@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import type { Request, Response } from 'express';
@@ -137,6 +138,8 @@ interface StoredUser {
   email: string;
   passwordSalt: string;
   passwordHash: string;
+  authProvider?: 'local' | 'google';
+  googleSub?: string;
   campus: ProfileCampus;
   major: string;
   battleTeam: string;
@@ -194,6 +197,14 @@ interface AdminCredential {
   claimedAt: string;
 }
 
+interface StoredPasswordResetToken {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 interface StoreData {
   users: StoredUser[];
   posts: StoredPost[];
@@ -201,6 +212,7 @@ interface StoreData {
   dailyPollVotes: Record<string, Record<string, 'a' | 'b'>>;
   announcements: StoredAnnouncement[];
   reports: StoredPostReport[];
+  passwordResetTokens: StoredPasswordResetToken[];
   adminCredential: AdminCredential | null;
 }
 
@@ -672,6 +684,7 @@ function createSeedStore(): StoreData {
     dailyPollVotes: {},
     announcements: [],
     reports: [],
+    passwordResetTokens: [],
     adminCredential: null,
     checkIns: [
       {
@@ -811,6 +824,12 @@ function hydrateUser(raw: Partial<StoredUser>): StoredUser {
     email: typeof raw.email === 'string' ? raw.email.trim().toLowerCase().slice(0, 120) : '',
     passwordSalt: raw.passwordSalt || '',
     passwordHash: raw.passwordHash || '',
+    ...(raw.authProvider === 'google' || raw.authProvider === 'local'
+      ? { authProvider: raw.authProvider }
+      : {}),
+    ...(typeof raw.googleSub === 'string' && raw.googleSub.trim()
+      ? { googleSub: raw.googleSub.trim() }
+      : {}),
     campus: (VALID_PROFILE_CAMPUSES.has(raw.campus as ProfileCampus)
       ? raw.campus
       : 'Main Campus') as ProfileCampus,
@@ -871,6 +890,16 @@ async function loadStore(): Promise<StoreData> {
                 : {},
             announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
             reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+            passwordResetTokens: Array.isArray(parsed.passwordResetTokens)
+              ? parsed.passwordResetTokens.filter(
+                  (t) =>
+                    t &&
+                    typeof t.tokenHash === 'string' &&
+                    typeof t.userId === 'string' &&
+                    typeof t.expiresAt === 'string' &&
+                    new Date(t.expiresAt).getTime() > Date.now(),
+                )
+              : [],
             adminCredential: parsed.adminCredential ?? null,
           };
           if (ensureWeeklyPromptPost(data)) {
@@ -1212,6 +1241,230 @@ function getAdminMode(): 'env' | 'claimed' | 'unclaimed' {
   return 'unclaimed';
 }
 
+// ==========================================
+// GOOGLE SIGN-IN & EMAIL PASSWORD RESET HELPERS
+// ==========================================
+function getGoogleClientId(): string {
+  const fromEnv = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const raw = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { oAuthClientId?: string };
+      return typeof raw.oAuthClientId === 'string' ? raw.oAuthClientId.trim() : '';
+    }
+  } catch {
+    // ignore missing or malformed config file
+  }
+  return '';
+}
+
+function getResendConfig(): { apiKey: string; from: string } | null {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) return null;
+  const from =
+    (process.env.RESET_EMAIL_FROM || '').trim() ||
+    'Matcha & Macchiatos <onboarding@resend.dev>';
+  return { apiKey, from };
+}
+
+interface GoogleJwk {
+  kid?: string;
+  kty?: string;
+  n?: string;
+  e?: string;
+  alg?: string;
+}
+
+let cachedGoogleJwks: { keys: GoogleJwk[]; expiresAt: number } | null = null;
+
+async function getGoogleJwks(forceRefresh = false): Promise<GoogleJwk[]> {
+  if (!forceRefresh && cachedGoogleJwks && cachedGoogleJwks.expiresAt > Date.now()) {
+    return cachedGoogleJwks.keys;
+  }
+  const response = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+  if (!response.ok) {
+    throw new Error('Could not reach Google verification keys.');
+  }
+  const cacheControl = response.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600_000;
+  const data = (await response.json()) as { keys?: GoogleJwk[] };
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  cachedGoogleJwks = { keys, expiresAt: Date.now() + ttlMs };
+  return keys;
+}
+
+function decodeBase64Url(input: string): Buffer {
+  const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+interface VerifiedGoogleProfile {
+  sub: string;
+  email: string;
+  name: string;
+}
+
+async function verifyGoogleIdToken(
+  token: string,
+  expectedClientId: string,
+): Promise<VerifiedGoogleProfile | null> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+
+  let header: { alg?: string; kid?: string };
+  let payload: {
+    iss?: string;
+    aud?: string;
+    exp?: number;
+    sub?: string;
+    email?: string;
+    email_verified?: boolean | string;
+    name?: string;
+  };
+  try {
+    header = JSON.parse(decodeBase64Url(headerB64).toString('utf8'));
+    payload = JSON.parse(decodeBase64Url(payloadB64).toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return null;
+  }
+
+  let keys = await getGoogleJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    keys = await getGoogleJwks(true);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) return null;
+
+  try {
+    const publicKey = crypto.createPublicKey({ key: jwk as crypto.JsonWebKey, format: 'jwk' });
+    const signingInput = Buffer.from(`${headerB64}.${payloadB64}`, 'utf8');
+    const signature = decodeBase64Url(sigB64);
+    const verified = crypto.verify('RSA-SHA256', signingInput, publicKey, signature);
+    if (!verified) return null;
+  } catch {
+    return null;
+  }
+
+  const validIssuer =
+    payload.iss === 'https://accounts.google.com' || payload.iss === 'accounts.google.com';
+  const nowSec = Math.floor(Date.now() / 1000);
+  const validExp = typeof payload.exp === 'number' && payload.exp > nowSec - 30;
+  const validAud = payload.aud === expectedClientId;
+  const emailVerified = payload.email_verified === true || payload.email_verified === 'true';
+  const emailCheck = normalizeRequiredEmail(payload.email);
+
+  if (!validIssuer || !validExp || !validAud || !emailVerified || !emailCheck.ok) {
+    return null;
+  }
+  if (typeof payload.sub !== 'string' || !payload.sub.trim()) {
+    return null;
+  }
+
+  return {
+    sub: payload.sub.trim(),
+    email: emailCheck.value,
+    name: typeof payload.name === 'string' ? payload.name.trim() : '',
+  };
+}
+
+function createUniqueUsernameFromGoogle(name: string, email: string): string {
+  const emailPrefix = email.split('@')[0] || 'Student';
+  const source = name || emailPrefix;
+  let base = source
+    .replace(/[^A-Za-z0-9 _.-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 18);
+  if (base.length < 3 || containsBlockedContent(base)) {
+    base = 'Roadrunner';
+  }
+  let candidate = base;
+  let suffix = 2;
+  while (store.users.some((u) => u.usernameLower === candidate.toLowerCase())) {
+    candidate = `${base.slice(0, 18)} ${suffix}`.slice(0, 24);
+    suffix += 1;
+  }
+  return candidate;
+}
+
+function hashResetToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolveAppBaseUrl(req: Request): string {
+  const fromEnv = (process.env.APP_URL || '').trim().replace(/\/$/, '');
+  if (fromEnv && /^https?:\/\//i.test(fromEnv)) return fromEnv;
+  const protoHeader = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+    .split(',')[0]
+    .trim();
+  const protocol = protoHeader === 'http' ? 'http' : 'https';
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  if (host && /^[a-zA-Z0-9.:-]+$/.test(host)) {
+    return `${protocol}://${host}`;
+  }
+  return 'http://localhost:3000';
+}
+
+async function sendPasswordResetEmail(params: {
+  to: string;
+  username: string;
+  resetUrl: string;
+}): Promise<boolean> {
+  const config = getResendConfig();
+  if (!config) return false;
+  const safeUser = escapeHtml(params.username);
+  const safeUrl = escapeHtml(params.resetUrl);
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: config.from,
+      to: [params.to],
+      subject: 'Reset your Matcha & Macchiatos password',
+      text: `Hi ${params.username},\n\nUse this link to reset your Matcha & Macchiatos password (expires in 30 minutes):\n\n${params.resetUrl}\n\nIf you didn't request this, you can safely ignore this email.`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1F1A17; max-width: 520px; margin: 0 auto; padding: 24px;">
+          <h2 style="margin: 0 0 12px; color: #3F5E3A;">Matcha &amp; Macchiatos</h2>
+          <p style="font-size: 14px; line-height: 1.5; margin: 0 0 16px;">Hi ${safeUser}, click the button below to choose a new password. This link expires in 30 minutes and can only be used once.</p>
+          <p style="margin: 0 0 20px;">
+            <a href="${safeUrl}" style="display: inline-block; background: #3F5E3A; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 22px; border-radius: 8px;">Reset Password</a>
+          </p>
+          <p style="font-size: 12px; color: #6B625B; line-height: 1.5;">If the button doesn't work, paste this link into your browser:<br />${safeUrl}</p>
+          <p style="font-size: 12px; color: #9A918A; margin-top: 20px;">If you didn't request a password reset, you can safely ignore this email.</p>
+        </div>
+      `,
+    }),
+  });
+  if (!response.ok) {
+    console.error(`Resend email failed: ${response.status} ${await response.text()}`);
+    return false;
+  }
+  return true;
+}
+
 async function startServer() {
   store = await loadStore();
   const app = express();
@@ -1220,6 +1473,15 @@ async function startServer() {
   // ==========================================
   // AUTH & STUDENT ACCOUNT ROUTES
   // ==========================================
+  app.get('/api/auth/config', (_req: Request, res: Response) => {
+    const googleClientId = getGoogleClientId();
+    res.json({
+      googleEnabled: Boolean(googleClientId),
+      googleClientId: googleClientId || null,
+      emailResetEnabled: Boolean(getResendConfig()),
+    });
+  });
+
   app.get('/api/auth/me', (req: Request, res: Response) => {
     const session = getSessionFromRequest(req);
     if (!session) {
@@ -1291,6 +1553,10 @@ async function startServer() {
       res.status(409).json({ error: 'That username is already taken. Try signing in instead.' });
       return;
     }
+    if (store.users.some((u) => u.email && u.email.toLowerCase() === emailCheck.value)) {
+      res.status(409).json({ error: 'An account with that email already exists. Try signing in instead.' });
+      return;
+    }
 
     const todayKey = getTodayDateKey();
     const mysteryId = getDailyMysteryId(todayKey);
@@ -1355,19 +1621,259 @@ async function startServer() {
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
-    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+    const identifier = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!username || !password) {
-      res.status(400).json({ error: 'Enter both your username and password.' });
+    if (!identifier || !password) {
+      res.status(400).json({ error: 'Enter both your username (or email) and password.' });
       return;
     }
 
-    const user = store.users.find((u) => u.usernameLower === username.toLowerCase());
-    if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
-      res.status(401).json({ error: 'Invalid username or password.' });
+    const user = store.users.find(
+      (u) =>
+        u.usernameLower === identifier ||
+        (u.email && u.email.trim().toLowerCase() === identifier),
+    );
+    if (!user) {
+      res.status(401).json({ error: 'Invalid username/email or password.' });
       return;
     }
+    if (!user.passwordSalt || !user.passwordHash) {
+      res.status(401).json({
+        error: 'This account uses Google Sign-In. Click Continue with Google, or use Forgot Password to set a password.',
+      });
+      return;
+    }
+    if (!verifyPassword(password, user.passwordSalt, user.passwordHash)) {
+      res.status(401).json({ error: 'Invalid username/email or password.' });
+      return;
+    }
+
+    const existing = getSessionFromRequest(req);
+    const session = issueSession(user.id, existing?.isAdmin ?? false);
+    if (existing) sessions.delete(existing.token);
+
+    res.json({
+      token: session.token,
+      user: sanitizeUser(user),
+      isAdmin: session.isAdmin,
+    });
+  });
+
+  app.post('/api/auth/google', async (req: Request, res: Response) => {
+    const clientId = getGoogleClientId();
+    if (!clientId) {
+      res.status(503).json({ error: 'Google Sign-In is not configured on this server yet.' });
+      return;
+    }
+    const credential = typeof req.body?.credential === 'string' ? req.body.credential.trim() : '';
+    if (!credential || credential.length > 4096) {
+      res.status(400).json({ error: 'Missing Google sign-in token.' });
+      return;
+    }
+
+    let profile: VerifiedGoogleProfile | null = null;
+    try {
+      profile = await verifyGoogleIdToken(credential, clientId);
+    } catch {
+      res.status(502).json({ error: 'Could not verify Google sign-in right now. Please try again.' });
+      return;
+    }
+    if (!profile) {
+      res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
+      return;
+    }
+
+    let user =
+      store.users.find((u) => u.googleSub && u.googleSub === profile.sub) ||
+      store.users.find((u) => u.email && u.email.trim().toLowerCase() === profile.email);
+    let isNewAccount = false;
+
+    if (user) {
+      if (!user.googleSub) {
+        user.googleSub = profile.sub;
+        saveStore(store);
+      }
+    } else {
+      isNewAccount = true;
+      const username = createUniqueUsernameFromGoogle(profile.name, profile.email);
+      const todayKey = getTodayDateKey();
+      const mysteryId = getDailyMysteryId(todayKey);
+      const regularIds = getDailyDrinkIds(todayKey, 4);
+      user = {
+        id: `usr_${crypto.randomUUID()}`,
+        username,
+        usernameLower: username.toLowerCase(),
+        email: profile.email,
+        passwordSalt: '',
+        passwordHash: '',
+        authProvider: 'google',
+        googleSub: profile.sub,
+        campus: 'Main Campus',
+        major: '',
+        battleTeam: 'Computer Science',
+        bio: '',
+        avatar: 'capy',
+        matchedDrinkIds: [],
+        savedDrinks: [],
+        dailyDeck: {
+          dateKey: todayKey,
+          drinkIds: [...regularIds.slice(0, 2), mysteryId, ...regularIds.slice(2)],
+          mysteryId,
+          mysteryRevealed: false,
+          swipedIds: [],
+          likedIds: [],
+        },
+        discoveredMysteryIds: [],
+        weeklyStreak: defaultWeeklyStreak(),
+        passportStamps: [],
+        spotOrders: [],
+        beans: 25,
+        lastSpinDateKey: null,
+        lastSpinRewardLabel: null,
+        lastQuestBonusDateKey: null,
+        notifications: [
+          {
+            id: `ntf_${crypto.randomUUID()}`,
+            type: 'prompt',
+            postId: `weekly-prompt-${getWeekKey().weekKey}`,
+            actorName: 'Matcha Capy',
+            message: `This week's prompt is live: "${WEEKLY_PROMPTS[getWeekKey().promptIndex].question}"`,
+            read: false,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        createdAt: new Date().toISOString(),
+      };
+      store.users.push(user);
+      saveStore(store);
+    }
+
+    const existing = getSessionFromRequest(req);
+    const session = issueSession(user.id, existing?.isAdmin ?? false);
+    if (existing) sessions.delete(existing.token);
+
+    res.status(isNewAccount ? 201 : 200).json({
+      token: session.token,
+      user: sanitizeUser(user),
+      isAdmin: session.isAdmin,
+      isNewAccount,
+    });
+  });
+
+  app.post('/api/auth/forgot-password', async (req: Request, res: Response) => {
+    if (!getResendConfig()) {
+      res.status(503).json({
+        error:
+          'Email password resets are not switched on yet. Ask a moderator to set a temporary password for your account.',
+      });
+      return;
+    }
+
+    const emailCheck = normalizeRequiredEmail(req.body?.email);
+    if (!emailCheck.ok) {
+      res.status(400).json({ error: 'Enter a valid email address.' });
+      return;
+    }
+
+    const genericMessage =
+      'If an account matches that email, we sent a password reset link. Check your inbox and spam folder.';
+    const now = Date.now();
+    store.passwordResetTokens = store.passwordResetTokens.filter(
+      (t) => new Date(t.expiresAt).getTime() > now,
+    );
+
+    const user = store.users.find(
+      (u) => u.email && u.email.trim().toLowerCase() === emailCheck.value,
+    );
+    if (!user) {
+      res.json({ ok: true, message: genericMessage });
+      return;
+    }
+
+    const recent = store.passwordResetTokens.find(
+      (t) => t.userId === user.id && now - new Date(t.createdAt).getTime() < 60_000,
+    );
+    if (recent) {
+      res.json({ ok: true, message: genericMessage });
+      return;
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashResetToken(rawToken);
+    store.passwordResetTokens = store.passwordResetTokens.filter((t) => t.userId !== user.id);
+    store.passwordResetTokens.push({
+      id: `rst_${crypto.randomUUID()}`,
+      userId: user.id,
+      tokenHash,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 1000 * 60 * 30).toISOString(),
+    });
+    saveStore(store);
+
+    const resetUrl = `${resolveAppBaseUrl(req)}/?resetToken=${encodeURIComponent(rawToken)}`;
+    try {
+      await sendPasswordResetEmail({
+        to: user.email,
+        username: user.username,
+        resetUrl,
+      });
+    } catch (error) {
+      console.error('Password reset email send error:', error);
+    }
+
+    res.json({ ok: true, message: genericMessage });
+  });
+
+  app.post('/api/auth/reset-password', (req: Request, res: Response) => {
+    const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (rawToken.length < 32 || rawToken.length > 200) {
+      res.status(400).json({ error: 'This password reset link is invalid or expired.' });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+      return;
+    }
+
+    const now = Date.now();
+    store.passwordResetTokens = store.passwordResetTokens.filter(
+      (t) => new Date(t.expiresAt).getTime() > now,
+    );
+
+    const submittedHash = Buffer.from(hashResetToken(rawToken), 'hex');
+    const match = store.passwordResetTokens.find((t) => {
+      const storedBuf = Buffer.from(t.tokenHash, 'hex');
+      if (storedBuf.length !== submittedHash.length) return false;
+      return crypto.timingSafeEqual(storedBuf, submittedHash);
+    });
+
+    if (!match) {
+      res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+      return;
+    }
+
+    const user = store.users.find((u) => u.id === match.userId);
+    if (!user) {
+      store.passwordResetTokens = store.passwordResetTokens.filter((t) => t.id !== match.id);
+      saveStore(store);
+      res.status(400).json({ error: 'Account not found for this reset link.' });
+      return;
+    }
+
+    const { salt, hash } = hashPassword(newPassword);
+    user.passwordSalt = salt;
+    user.passwordHash = hash;
+    store.passwordResetTokens = store.passwordResetTokens.filter((t) => t.userId !== user.id);
+
+    for (const [token, rec] of sessions.entries()) {
+      if (rec.userId === user.id && !rec.isAdmin) {
+        sessions.delete(token);
+      }
+    }
+    saveStore(store);
 
     const existing = getSessionFromRequest(req);
     const session = issueSession(user.id, existing?.isAdmin ?? false);
@@ -1426,6 +1932,15 @@ async function startServer() {
       : { ok: true, value: user.email || '' };
     if (!emailCheck.ok) {
       res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (
+      emailCheck.value &&
+      store.users.some(
+        (u) => u.id !== user.id && u.email && u.email.trim().toLowerCase() === emailCheck.value,
+      )
+    ) {
+      res.status(409).json({ error: 'That email is already linked to another account.' });
       return;
     }
 

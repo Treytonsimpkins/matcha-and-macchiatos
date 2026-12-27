@@ -320,6 +320,12 @@ export interface AdminStatus {
   isAdmin: boolean;
 }
 
+export interface AuthConfig {
+  googleEnabled: boolean;
+  googleClientId: string | null;
+  emailResetEnabled: boolean;
+}
+
 export interface DailySpinResult {
   prizeIndex: number;
   label: string;

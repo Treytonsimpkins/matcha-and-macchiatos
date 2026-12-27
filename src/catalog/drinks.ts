@@ -1,4 +1,4 @@
-import heroAutumnCafe from '../assets/images/hero_autumn_cafe_1795787418046.jpg';
+import heroMatchaAddict from '../assets/images/hero_matcha_addict_1798408419135.jpg';
 import mascotMatchaCapy from '../assets/images/mascot_matcha_capy_1795788494629.jpg';
 import drinkMatchaLatte from '../assets/images/drink_matcha_latte_1795787420300.jpg';
 import drinkPumpkinColdbrew from '../assets/images/drink_pumpkin_coldbrew_1795787419884.jpg';
@@ -8,7 +8,7 @@ import spotDowntownEspresso from '../assets/images/spot_downtown_espresso_179578
 import type { AvatarKey, CampusDrink, DrinkMood } from '../types';
 import { KAWAII_CHARACTERS } from './characters';
 
-export const HERO_IMAGE = heroAutumnCafe;
+export const HERO_IMAGE = heroMatchaAddict;
 export const MASCOT_IMAGE = mascotMatchaCapy;
 
 export interface AvatarOption {

@@ -11,15 +11,20 @@ import { AVATAR_OPTIONS } from '../catalog/drinks';
 import { BATTLE_TEAMS, formatRelativeTime } from '../catalog/spots';
 import {
   claimAdminPassword,
+  confirmPasswordReset,
+  fetchAuthConfig,
   loginAdmin,
   loginStudent,
   logoutAdmin,
   logoutSession,
+  requestPasswordReset,
+  signInWithGoogle,
   signUpStudent,
   updateStudentProfile,
 } from '../lib/api';
 import type {
   AdminStatus,
+  AuthConfig,
   AvatarKey,
   CharacterUnlockStats,
   PassportStampEntry,
@@ -30,6 +35,7 @@ import type {
 } from '../types';
 import AdminContactPanel from './AdminContactPanel';
 import AvatarBadge, { AvatarIcon } from './AvatarBadge';
+import GoogleSignInButton from './GoogleSignInButton';
 import ProfilePassportCard from './ProfilePassportCard';
 
 interface AccountModalProps {
@@ -52,6 +58,8 @@ interface AccountModalProps {
   onOpen3DViewer: (key: import('../types').CharacterKey) => void;
   onOpenPassport: () => void;
   onNotify: (message: string) => void;
+  resetToken?: string | null;
+  onResetTokenHandled?: () => void;
 }
 
 export default function AccountModal({
@@ -74,14 +82,22 @@ export default function AccountModal({
   onOpen3DViewer,
   onOpenPassport,
   onNotify,
+  resetToken = null,
+  onResetTokenHandled,
 }: AccountModalProps) {
   const stampCount = unlockStats.stampCount;
   const zeroStats: CharacterUnlockStats = { stampCount: 0, triedCount: 0, mysteryCount: 0 };
-  const [section, setSection] = useState<'signup' | 'login' | 'profile' | 'inbox' | 'admin'>(
-    'signup'
-  );
+  const [section, setSection] = useState<
+    'signup' | 'login' | 'forgot' | 'reset' | 'profile' | 'inbox' | 'admin'
+  >('signup');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [authConfig, setAuthConfig] = useState<AuthConfig>({
+    googleEnabled: false,
+    googleClientId: null,
+    emailResetEnabled: false,
+  });
 
   // Sign up fields
   const [signupUsername, setSignupUsername] = useState('');
@@ -105,6 +121,11 @@ export default function AccountModal({
   const [editBio, setEditBio] = useState('');
   const [editAvatar, setEditAvatar] = useState<AvatarKey>('capy');
 
+  // Forgot / Reset password fields
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
   // Admin fields
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirm, setAdminConfirm] = useState('');
@@ -113,10 +134,22 @@ export default function AccountModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    fetchAuthConfig()
+      .then((cfg) => setAuthConfig(cfg))
+      .catch(() => {});
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     setError('');
+    setNotice('');
     setAdminPassword('');
     setAdminConfirm('');
-    if (initialView === 'admin') {
+    setNewPassword('');
+    setConfirmNewPassword('');
+    if (resetToken) {
+      setSection('reset');
+    } else if (initialView === 'admin') {
       setSection('admin');
     } else if (initialView === 'inbox' && user) {
       setSection('inbox');
@@ -131,7 +164,7 @@ export default function AccountModal({
     } else {
       setSection('signup');
     }
-  }, [isOpen, initialView, user]);
+  }, [isOpen, initialView, user, resetToken]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -195,6 +228,72 @@ export default function AccountModal({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGoogleCredential(credential: string) {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await signInWithGoogle(credential);
+      onAuthChange(res.user, res.isAdmin);
+      onNotify(
+        res.isNewAccount
+          ? `Welcome to Matcha & Macchiatos, ${res.user.username}!`
+          : `Signed in as ${res.user.username}.`
+      );
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleForgotPassword(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await requestPasswordReset(forgotEmail.trim());
+      setNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send reset email.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmReset(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!resetToken) {
+      setError('This reset link is missing or expired.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await confirmPasswordReset({ token: resetToken, newPassword });
+      onAuthChange(res.user, res.isAdmin);
+      onResetTokenHandled?.();
+      setNewPassword('');
+      setConfirmNewPassword('');
+      onNotify('Password updated—you are now signed in.');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reset password.');
     } finally {
       setBusy(false);
     }
@@ -314,16 +413,24 @@ export default function AccountModal({
                   ? 'Moderator Access'
                   : section === 'inbox'
                     ? 'Replies & Activity'
-                    : user
-                      ? 'Student Profile'
-                      : 'Student Account'}
+                    : section === 'forgot'
+                      ? 'Reset Password'
+                      : section === 'reset'
+                        ? 'Set New Password'
+                        : user
+                          ? 'Student Profile'
+                          : 'Student Account'}
               </h2>
               <p className="text-xs text-[#6B625B] mt-1">
                 {section === 'admin'
                   ? 'Manage community posts and contact members directly.'
                   : section === 'inbox'
                     ? 'Announcements and replies from the community.'
-                    : 'Sync your Daily 5, Want to Try list, and Coffee Passport stamps.'}
+                    : section === 'forgot'
+                      ? 'Enter the email on your account and we will send a reset link.'
+                      : section === 'reset'
+                        ? 'Choose a new password for your account.'
+                        : 'Sync your Daily 5, Want to Try list, and Coffee Passport stamps.'}
               </p>
             </div>
             <button
@@ -425,10 +532,31 @@ export default function AccountModal({
             {error}
           </div>
         )}
+        {notice && (
+          <div className="p-3 rounded-lg bg-[#F3F6F1] border border-[#CCD9C4] text-xs font-medium text-[#233720]">
+            {notice}
+          </div>
+        )}
 
         {/* CREATE ACCOUNT */}
         {section === 'signup' && !user && (
           <form onSubmit={handleSignUp} className="space-y-4">
+            {authConfig.googleEnabled && authConfig.googleClientId && (
+              <div className="space-y-3">
+                <GoogleSignInButton
+                  clientId={authConfig.googleClientId}
+                  context="signup"
+                  disabled={busy}
+                  onCredential={handleGoogleCredential}
+                  onError={setError}
+                />
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-[#E5E2DC]" />
+                  <span className="text-[11px] text-[#9A918A] uppercase tracking-wider">or</span>
+                  <div className="h-px flex-1 bg-[#E5E2DC]" />
+                </div>
+              </div>
+            )}
             <div>
               <label htmlFor="signup-username" className="block text-xs font-medium text-[#1F1A17] mb-1.5">
                 Username
@@ -629,9 +757,25 @@ export default function AccountModal({
         {/* SIGN IN */}
         {section === 'login' && !user && (
           <form onSubmit={handleLogin} className="space-y-4">
+            {authConfig.googleEnabled && authConfig.googleClientId && (
+              <div className="space-y-3">
+                <GoogleSignInButton
+                  clientId={authConfig.googleClientId}
+                  context="signin"
+                  disabled={busy}
+                  onCredential={handleGoogleCredential}
+                  onError={setError}
+                />
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-[#E5E2DC]" />
+                  <span className="text-[11px] text-[#9A918A] uppercase tracking-wider">or</span>
+                  <div className="h-px flex-1 bg-[#E5E2DC]" />
+                </div>
+              </div>
+            )}
             <div>
               <label htmlFor="login-username" className="block text-xs font-medium text-[#1F1A17] mb-1.5">
-                Username
+                Username or Email
               </label>
               <input
                 id="login-username"
@@ -639,15 +783,29 @@ export default function AccountModal({
                 required
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
-                placeholder="Your student username"
+                placeholder="Your username or email"
                 className="w-full bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg px-3.5 py-2.5 text-sm text-[#1F1A17] placeholder:text-[#9A918A] focus:bg-white"
               />
             </div>
 
             <div>
-              <label htmlFor="login-password" className="block text-xs font-medium text-[#1F1A17] mb-1.5">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="login-password" className="block text-xs font-medium text-[#1F1A17]">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setNotice('');
+                    setForgotEmail(loginUsername.includes('@') ? loginUsername : '');
+                    setSection('forgot');
+                  }}
+                  className="text-xs font-medium text-[#3F5E3A] hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <input
                 id="login-password"
                 type="password"
@@ -665,6 +823,95 @@ export default function AccountModal({
               className="w-full bg-[#3F5E3A] hover:bg-[#2F482B] disabled:opacity-60 text-white font-medium py-2.5 px-4 rounded-lg text-sm transition-colors"
             >
               {busy ? 'Signing In...' : 'Sign In'}
+            </button>
+          </form>
+        )}
+
+        {/* FORGOT PASSWORD */}
+        {section === 'forgot' && !user && (
+          <form onSubmit={handleForgotPassword} className="space-y-4">
+            {!authConfig.emailResetEnabled && (
+              <div className="p-3 rounded-lg bg-[#FCF6E8] border border-[#E8D6B0] text-xs text-[#6E4D14] leading-relaxed">
+                Email reset delivery isn&apos;t switched on yet. Please ask a moderator to set a
+                temporary password for your account under <strong>Manage &rarr; Directory</strong>.
+              </div>
+            )}
+            <div>
+              <label htmlFor="forgot-email" className="block text-xs font-medium text-[#1F1A17] mb-1.5">
+                Account Email
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                required
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="you@gmail.com"
+                className="w-full bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg px-3.5 py-2.5 text-sm text-[#1F1A17] placeholder:text-[#9A918A] focus:bg-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy || !authConfig.emailResetEnabled}
+              className="w-full bg-[#3F5E3A] hover:bg-[#2F482B] disabled:opacity-60 text-white font-medium py-2.5 px-4 rounded-lg text-sm transition-colors"
+            >
+              {busy ? 'Sending Reset Link...' : 'Send Reset Link'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setNotice('');
+                setSection('login');
+              }}
+              className="w-full py-2 text-xs font-medium text-[#6B625B] hover:text-[#1F1A17]"
+            >
+              Back to Sign In
+            </button>
+          </form>
+        )}
+
+        {/* RESET PASSWORD FROM EMAIL LINK */}
+        {section === 'reset' && (
+          <form onSubmit={handleConfirmReset} className="space-y-4">
+            <div>
+              <label htmlFor="reset-new-pw" className="block text-xs font-medium text-[#1F1A17] mb-1.5">
+                New Password
+              </label>
+              <input
+                id="reset-new-pw"
+                type="password"
+                required
+                minLength={6}
+                maxLength={128}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                className="w-full bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg px-3.5 py-2.5 text-sm text-[#1F1A17] placeholder:text-[#9A918A] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="reset-confirm-pw" className="block text-xs font-medium text-[#1F1A17] mb-1.5">
+                Confirm New Password
+              </label>
+              <input
+                id="reset-confirm-pw"
+                type="password"
+                required
+                minLength={6}
+                maxLength={128}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Re-enter your new password"
+                className="w-full bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg px-3.5 py-2.5 text-sm text-[#1F1A17] placeholder:text-[#9A918A] focus:bg-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full bg-[#3F5E3A] hover:bg-[#2F482B] disabled:opacity-60 text-white font-medium py-2.5 px-4 rounded-lg text-sm transition-colors"
+            >
+              {busy ? 'Updating Password...' : 'Save New Password'}
             </button>
           </form>
         )}

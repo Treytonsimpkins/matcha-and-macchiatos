@@ -4,6 +4,7 @@ import type {
   AdminStampProofRecord,
   AdminStatus,
   AnnouncementCategory,
+  AuthConfig,
   AvatarKey,
   CafeProgressState,
   CampusBattlesState,
@@ -110,6 +111,50 @@ export async function logoutSession(): Promise<void> {
   } finally {
     setAuthToken(null);
   }
+}
+
+export async function fetchAuthConfig(): Promise<AuthConfig> {
+  return apiRequest('/api/auth/config');
+}
+
+export async function signInWithGoogle(
+  credential: string
+): Promise<{ token: string; user: StudentUser; isAdmin: boolean; isNewAccount?: boolean }> {
+  const result = await apiRequest<{
+    token: string;
+    user: StudentUser;
+    isAdmin: boolean;
+    isNewAccount?: boolean;
+  }>('/api/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ credential }),
+  });
+  setAuthToken(result.token);
+  return result;
+}
+
+export async function requestPasswordReset(
+  email: string
+): Promise<{ ok: boolean; message: string }> {
+  return apiRequest('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function confirmPasswordReset(payload: {
+  token: string;
+  newPassword: string;
+}): Promise<{ token: string; user: StudentUser; isAdmin: boolean }> {
+  const result = await apiRequest<{ token: string; user: StudentUser; isAdmin: boolean }>(
+    '/api/auth/reset-password',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  setAuthToken(result.token);
+  return result;
 }
 
 export async function updateStudentProfile(payload: {

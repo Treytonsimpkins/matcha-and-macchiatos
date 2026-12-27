@@ -199,7 +199,7 @@ function makeTaperedStrandGeo(
     positions.push(ps.x, ps.y, ps.z);
     uvs.push(0, 0.5);
     for (let j = 0; j < radialSegments; j++) {
-      indices.push(startCenterIdx, j + 1, j);
+      indices.push(startCenterIdx, j, j + 1);
     }
     const endCenterIdx = positions.length / 3;
     const pe = curve.getPointAt(1);
@@ -207,7 +207,7 @@ function makeTaperedStrandGeo(
     uvs.push(1, 0.5);
     const base = tubularSegments * stride;
     for (let j = 0; j < radialSegments; j++) {
-      indices.push(endCenterIdx, base + j, base + j + 1);
+      indices.push(endCenterIdx, base + j + 1, base + j);
     }
   }
 
@@ -702,6 +702,7 @@ function addDesignerCup(
           clearcoat: 1,
           transparent: true,
           opacity: 0.36,
+          side: THREE.DoubleSide,
         })
       );
       dome.position.y = 0.49;
@@ -982,9 +983,11 @@ function buildMiku(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.T
   addSmileMouth(group, [0, headY - 0.125, 0.525], 0.14, 0x452822, true, 0.014);
 
   // Thick turquoise sculpted hair dome + soft sweeping bangs + leaf clip!
+  const hairShellMat = hairMat.clone();
+  hairShellMat.side = THREE.DoubleSide;
   const hairCap = new THREE.Mesh(
     new THREE.SphereGeometry(0.575, 42, 30, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    hairMat
+    hairShellMat
   );
   hairCap.scale.set(1.03, 0.96, 1.04);
   hairCap.position.set(0, headY + 0.09, -0.04);
@@ -993,7 +996,7 @@ function buildMiku(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.T
 
   const backHair = new THREE.Mesh(
     new THREE.SphereGeometry(0.57, 30, 22, Math.PI * 0.5, Math.PI, Math.PI * 0.18, Math.PI * 0.7),
-    hairMat
+    hairShellMat
   );
   backHair.position.set(0, headY + 0.02, -0.06);
   backHair.rotation.y = Math.PI * 0.5;
@@ -1175,7 +1178,7 @@ function buildBabyCapy(group: THREE.Group, bag: DisposableTextureBag, plush: THR
 function buildLatteDuck(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Texture) {
   const featherMat = makePlushMat(0xfcf3e5, plush, { roughness: 0.88, sheen: 0.78 });
   const beakMat = makeVinylMat(0xf19c28, null, { roughness: 0.32, clearcoat: 0.45 });
-  const apronMat = makePlushMat(0x633f28, plush, { roughness: 0.9, sheen: 0.55 });
+  const apronMat = makePlushMat(0x633f28, plush, { roughness: 0.9, sheen: 0.55, side: THREE.DoubleSide });
   const capMat = makePlushMat(0x5c3c27, plush, { roughness: 0.88, sheen: 0.62 });
 
   const body = new THREE.Mesh(makePearBodyGeo(0.65, 0.98, 0.36), featherMat);
@@ -1184,7 +1187,7 @@ function buildLatteDuck(group: THREE.Group, bag: DisposableTextureBag, plush: TH
 
   // Espresso barista apron wrapped over chest & belly
   const apron = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.45, 0.62, 0.72, 36, 1, false, -Math.PI * 0.44, Math.PI * 0.88),
+    new THREE.CylinderGeometry(0.45, 0.62, 0.72, 36, 1, true, -Math.PI * 0.44, Math.PI * 0.88),
     apronMat
   );
   apron.position.set(0, 0.52, 0.08);
@@ -1479,6 +1482,14 @@ function buildOwl(group: THREE.Group, bag: DisposableTextureBag, plush: THREE.Te
   belly.position.set(0, owlBaseY + 0.34, 0.36);
   group.add(belly);
 
+  // Sculpted layered tail feather fan peeking behind above top book
+  [-0.28, 0, 0.28].forEach((rotZ, idx) => {
+    const feather = new THREE.Mesh(makeBeveledEarGeo(0.16, 0.34, 0.06), idx === 1 ? darkMat : brownMat);
+    feather.position.set(Math.sin(rotZ) * -0.14, owlBaseY + 0.24, -0.5);
+    feather.rotation.set(Math.PI * 0.68, 0, rotZ);
+    group.add(feather);
+  });
+
   // Heart facial disks + oversized round glasses + tiny ear tufts!
   [-1, 1].forEach((side) => {
     const disk = new THREE.Mesh(makeSoftPuffGeo(0.3, 0.3, 0.12, 0.78), creamMat);
@@ -1577,6 +1588,11 @@ function buildBobaBear(group: THREE.Group, bag: DisposableTextureBag, plush: THR
   body.position.set(0, 0.04, -0.04);
   group.add(body);
 
+  // Cute round fluffy bear tail
+  const tail = new THREE.Mesh(makeSoftPuffGeo(0.16, 0.15, 0.16, 0.82), furMat);
+  tail.position.set(0, 0.3, -0.6);
+  group.add(tail);
+
   const head = new THREE.Mesh(makeChibiHeadGeo(0.58, 0.51, 0.54, 0.18), furMat);
   head.position.set(0, 1.34, 0.02);
   group.add(head);
@@ -1636,6 +1652,11 @@ function buildChaiPanda(group: THREE.Group, bag: DisposableTextureBag, plush: TH
   const body = new THREE.Mesh(makePearBodyGeo(0.65, 0.98, 0.36), whiteMat);
   body.position.set(0, 0.04, 0);
   group.add(body);
+
+  // Cute round dark panda tail
+  const tail = new THREE.Mesh(makeSoftPuffGeo(0.15, 0.14, 0.15, 0.82), darkMat);
+  tail.position.set(0, 0.28, -0.56);
+  group.add(tail);
   const head = new THREE.Mesh(makeChibiHeadGeo(0.57, 0.49, 0.53, 0.18), whiteMat);
   head.position.set(0, 1.32, 0.02);
   group.add(head);
@@ -2066,13 +2087,29 @@ function buildStarlightCat(group: THREE.Group, bag: DisposableTextureBag, plush:
   clasp.position.set(0, 0.86, 0.44);
   group.add(clasp);
 
+  // Graceful curling tabby kitten tail peeking past the starry cape!
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.18, 0.22, -0.44),
+    new THREE.Vector3(-0.66, 0.3, -0.66),
+    new THREE.Vector3(-0.92, 0.62, -0.48),
+    new THREE.Vector3(-0.86, 0.96, -0.24),
+  ]);
+  group.add(
+    new THREE.Mesh(makeTaperedStrandGeo(tailCurve, (t) => 0.115 * (1 - t * 0.28), 26, 14), tabbyMat)
+  );
+  const tailTip = new THREE.Mesh(makeSoftPuffGeo(0.092, 0.092, 0.092, 0.8), furMat);
+  tailTip.position.set(-0.86, 0.96, -0.24);
+  group.add(tailTip);
+
   // Fluffy round kitten head with soft grey forehead fur crown
   const head = new THREE.Mesh(makeChibiHeadGeo(0.56, 0.45, 0.5, 0.2), furMat);
   head.position.set(0, 1.24, 0.04);
   group.add(head);
+  const crownMat = tabbyMat.clone();
+  crownMat.side = THREE.DoubleSide;
   const crown = new THREE.Mesh(
     new THREE.SphereGeometry(0.565, 34, 20, 0, Math.PI * 2, 0, Math.PI * 0.44),
-    tabbyMat
+    crownMat
   );
   crown.scale.set(1, 0.8, 0.92);
   crown.position.set(0, 1.29, 0.02);
@@ -2157,7 +2194,7 @@ function buildMatchaOtter(group: THREE.Group, bag: DisposableTextureBag, plush: 
   const furMat = makePlushMat(0x8c5c3e, plush, { roughness: 0.9, sheen: 0.74, sheenColor: 0xf4dec8 });
   const snoutMat = makePlushMat(0xd9b694, plush, { roughness: 0.88, sheen: 0.65 });
   const hoodieMat = makePlushMat(0x6d874b, plush, { roughness: 0.88, sheen: 0.65, sheenColor: 0xe6f0d0 });
-  const capMat = makePlushMat(0x688246, plush, { roughness: 0.86, sheen: 0.62 });
+  const capMat = makePlushMat(0x688246, plush, { roughness: 0.86, sheen: 0.62, side: THREE.DoubleSide });
   const noseMat = makeVinylMat(0x281b15, null, { roughness: 0.12, clearcoat: 1 });
   const tongueMat = makeVinylMat(0xe57c84, null, { roughness: 0.38 });
 
@@ -2202,10 +2239,9 @@ function buildMatchaOtter(group: THREE.Group, bag: DisposableTextureBag, plush: 
   );
   cap.position.set(0, 1.44, 0.04);
   group.add(cap);
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.055, 28, 1, false, -Math.PI * 0.45, Math.PI * 0.9), capMat);
-  visor.position.set(0, 1.44, 0.36);
-  visor.scale.set(1.0, 1, 1.1);
-  visor.rotation.x = 0.16;
+  const visor = new THREE.Mesh(makeSoftPuffGeo(0.42, 0.042, 0.28, 0.65), capMat);
+  visor.position.set(0, 1.45, 0.45);
+  visor.rotation.x = 0.18;
   group.add(visor);
   addEmblemDecal(group, bag, 'leaf-circle', [0, 1.69, 0.48], 0.22, [-0.42, 0, 0]);
 
@@ -2278,6 +2314,11 @@ function buildPancakeHamster(group: THREE.Group, bag: DisposableTextureBag, plus
   const belly = new THREE.Mesh(makeSoftPuffGeo(0.46, 0.44, 0.28, 0.74), creamMat);
   belly.position.set(0, 0.44, 0.32);
   group.add(belly);
+
+  // Cute tiny stubby hamster tail
+  const tail = new THREE.Mesh(makeSoftPuffGeo(0.11, 0.1, 0.11, 0.82), creamMat);
+  tail.position.set(0, 0.26, -0.57);
+  group.add(tail);
 
   // Round hamster head with puffy cream cheeks
   const head = new THREE.Mesh(makeChibiHeadGeo(0.56, 0.46, 0.52, 0.26), tanMat);
@@ -2364,7 +2405,7 @@ function buildAcornSquirrel(group: THREE.Group, bag: DisposableTextureBag, plush
   const cheekMat = makePlushMat(0xf5dbc0, plush, { roughness: 0.92, sheen: 0.7 });
   const leafMat = makeVinylMat(0xd95626, null, { roughness: 0.5, sheen: 0.4 });
   const nutMat = makePlushMat(0x784426, plush, { roughness: 0.82, sheen: 0.45 });
-  const capMat = makePlushMat(0x9a643c, plush, { roughness: 0.92, bumpScale: 0.025 });
+  const capMat = makePlushMat(0x9a643c, plush, { roughness: 0.92, bumpScale: 0.025, side: THREE.DoubleSide });
 
   // Pear body + warm cream tummy
   const body = new THREE.Mesh(makePearBodyGeo(0.58, 1.02, 0.36), furMat);
@@ -2448,12 +2489,17 @@ function buildEspressoPenguin(group: THREE.Group, bag: DisposableTextureBag, plu
   const creamMat = makePlushMat(0xfbf6ec, plush, { roughness: 0.9, sheen: 0.72 });
   const beakMat = makeVinylMat(0xf2a52a, null, { roughness: 0.32, clearcoat: 0.35 });
   const { map: beanieMap, bumpMap: beanieBump } = createKnitTextures(bag, '#5F3B26', '#3A2112', 5, 2.2);
-  const beanieMat = makePlushMat(0xffffff, beanieBump, { map: beanieMap, bumpMap: beanieBump, bumpScale: 0.022, roughness: 0.94, sheen: 0.8 });
+  const beanieMat = makePlushMat(0xffffff, beanieBump, { map: beanieMap, bumpMap: beanieBump, bumpScale: 0.022, roughness: 0.94, sheen: 0.8, side: THREE.DoubleSide });
 
   // Plump oval penguin body + cream tummy patch
   const body = new THREE.Mesh(makePearBodyGeo(0.58, 1.18, 0.42), darkMat);
   body.position.set(0, 0.04, 0);
   group.add(body);
+  // Cute stubby penguin tail tuft in back
+  const tail = new THREE.Mesh(makeBeveledEarGeo(0.22, 0.26, 0.08), darkMat);
+  tail.position.set(0, 0.28, -0.5);
+  tail.rotation.set(Math.PI * 0.62, 0, 0);
+  group.add(tail);
   const belly = new THREE.Mesh(makeSoftPuffGeo(0.42, 0.5, 0.24, 0.74), creamMat);
   belly.position.set(0, 0.52, 0.36);
   group.add(belly);
@@ -2602,6 +2648,11 @@ function buildYetiMug(group: THREE.Group, bag: DisposableTextureBag, plush: THRE
   const body = new THREE.Mesh(makePearBodyGeo(0.64, 1.04, 0.36), furMat);
   body.position.set(0, 0.04, 0);
   group.add(body);
+
+  // Cute round fluffy yeti tail
+  const tail = new THREE.Mesh(makeSoftPuffGeo(0.16, 0.15, 0.16, 0.84), furMat);
+  tail.position.set(0, 0.3, -0.58);
+  group.add(tail);
   // Fluffy shoulder tufts
   [-1, 1].forEach((side) => {
     const arm = new THREE.Mesh(makeSoftPuffGeo(0.24, 0.32, 0.24, 0.74), furMat);
