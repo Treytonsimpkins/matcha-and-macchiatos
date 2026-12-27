@@ -1,0 +1,268 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --color-canvas: #faf9f6;
+  --color-surface: #ffffff;
+  --color-subtle: #f3f1ec;
+  --color-hairline: #e5e2dc;
+  --color-ink: #1f1a17;
+  --color-muted: #6b625b;
+
+  --color-matcha-50: #f3f6f1;
+  --color-matcha-100: #e5ece1;
+  --color-matcha-200: #ccd9c4;
+  --color-matcha-600: #3f5e3a;
+  --color-matcha-700: #2f482b;
+  --color-matcha-800: #233720;
+
+  --color-chestnut-50: #fbf4ef;
+  --color-chestnut-200: #ebd1bf;
+  --color-chestnut-600: #9c542b;
+  --color-chestnut-700: #7f411e;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-matcha-600);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes capy-walk-across {
+  0% {
+    transform: translateX(-220px);
+  }
+  100% {
+    transform: translateX(calc(100vw + 80px));
+  }
+}
+
+@keyframes capy-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes capy-leg-front {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+
+@keyframes capy-leg-back {
+  0%,
+  100% {
+    transform: rotate(14deg);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+
+@keyframes capy-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-14px) scale(1.04);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes float-up-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1);
+  }
+}
+
+.animate-capy-march {
+  animation: capy-walk-across 26s linear infinite;
+  will-change: transform;
+}
+
+.animate-capy-bob {
+  animation: capy-bob 0.65s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-baby-bob {
+  animation: capy-bob 0.48s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-leg-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: capy-leg-front 0.65s ease-in-out infinite;
+}
+
+.animate-leg-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: capy-leg-back 0.65s ease-in-out infinite;
+}
+
+.animate-baby-leg-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: capy-leg-front 0.48s ease-in-out infinite;
+}
+
+.animate-baby-leg-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: capy-leg-back 0.48s ease-in-out infinite;
+}
+
+.animate-capy-hop {
+  animation: capy-hop 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-float-up {
+  animation: float-up-fade 1.6s ease-out forwards;
+}
+
+.capy-paused,
+.capy-paused * {
+  animation-play-state: paused !important;
+}
+
+@keyframes foil-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes card-bounce-in {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.94) translateY(10px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.025) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes burst-heart {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--tx, 0px) * 0.4), calc(-50% + var(--ty, -30px) * 0.35)) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, -90px))) scale(0.85) rotate(var(--rot, 12deg));
+  }
+}
+
+@keyframes steam-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.8);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--drift, 14px)), -78px) scale(1.45);
+  }
+}
+
+@keyframes pack-unwrap {
+  0% {
+    transform: scale(1) rotateY(0deg);
+  }
+  45% {
+    transform: scale(1.06) rotateY(90deg);
+  }
+  100% {
+    transform: scale(1) rotateY(0deg);
+  }
+}
+
+.mystery-foil {
+  background: linear-gradient(
+    115deg,
+    #f6efe2 0%,
+    #e5ece1 28%,
+    #fbf4ef 48%,
+    #f2eff7 70%,
+    #f6efe2 100%
+  );
+  background-size: 220% 100%;
+  animation: foil-shimmer 4.5s linear infinite;
+}
+
+.animate-card-bounce {
+  animation: card-bounce-in 320ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.animate-burst-heart {
+  animation: burst-heart 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-steam-rise {
+  animation: steam-rise 900ms ease-out forwards;
+}
+
+.animate-pack-unwrap {
+  animation: pack-unwrap 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Matcha & Macchiatos",
+  "description": "Autumn student sanctuary for discovering campus study spots, coffee reviews, meal trade hacks, and matching with your next campus drink.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
