@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import type { Request, Response } from 'express';
@@ -360,8 +359,6 @@ const WEEKLY_PROMPTS: { question: string; detail: string }[] = [
 ];
 
 const BANNED_WORDS = ['hate', 'idiot', 'stupid', 'trash', 'shut up', 'ugly', 'dumb'];
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 const sessions = new Map<string, SessionRecord>();
@@ -823,46 +820,85 @@ function hydrateUser(raw: Partial<StoredUser>): StoredUser {
   };
 }
 
-function loadStore(): StoreData {
-  try {
-    if (!fs.existsSync(STORE_PATH)) {
-      const seed = createSeedStore();
-      saveStore(seed);
-      return seed;
+function getSupabaseConfig(): { url: string; key: string } | null {
+  const url = (process.env.SUPABASE_URL || '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  return url && key ? { url: url.replace(/\/$/, ''), key } : null;
+}
+
+async function loadStore(): Promise<StoreData> {
+  const seed = createSeedStore();
+  const config = getSupabaseConfig();
+
+  if (config) {
+    try {
+      const response = await fetch(
+        `${config.url}/rest/v1/app_store?select=data&id=eq.singleton`,
+        {
+          headers: {
+            apikey: config.key,
+            Authorization: `Bearer ${config.key}`,
+          },
+        },
+      );
+      if (response.ok) {
+        const rows = await response.json() as Array<{ data?: Partial<StoreData> }>;
+        if (rows[0]?.data) {
+          const parsed = rows[0].data;
+          const data: StoreData = {
+            users: Array.isArray(parsed.users) ? parsed.users.map(hydrateUser) : [],
+            posts: Array.isArray(parsed.posts) ? parsed.posts : seed.posts,
+            checkIns: Array.isArray(parsed.checkIns) ? parsed.checkIns : seed.checkIns,
+            dailyPollVotes:
+              parsed.dailyPollVotes && typeof parsed.dailyPollVotes === 'object'
+                ? parsed.dailyPollVotes
+                : {},
+            announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
+            adminCredential: parsed.adminCredential ?? null,
+          };
+          if (ensureWeeklyPromptPost(data)) {
+            saveStore(data);
+          }
+          return data;
+        }
+      } else {
+        console.error(`Supabase load failed: ${response.status} ${await response.text()}`);
+      }
+    } catch (error) {
+      console.error('Supabase load failed; using seed data.', error);
     }
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<StoreData>;
-    const seed = createSeedStore();
-    const data: StoreData = {
-      users: Array.isArray(parsed.users) ? parsed.users.map(hydrateUser) : [],
-      posts: Array.isArray(parsed.posts) ? parsed.posts : seed.posts,
-      checkIns: Array.isArray(parsed.checkIns) ? parsed.checkIns : seed.checkIns,
-      dailyPollVotes:
-        parsed.dailyPollVotes && typeof parsed.dailyPollVotes === 'object'
-          ? parsed.dailyPollVotes
-          : {},
-      announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
-      adminCredential: parsed.adminCredential ?? null,
-    };
-    if (ensureWeeklyPromptPost(data)) {
-      saveStore(data);
-    }
-    return data;
-  } catch {
-    const seed = createSeedStore();
-    saveStore(seed);
-    return seed;
   }
+
+  saveStore(seed);
+  return seed;
 }
 
 function saveStore(data: StoreData): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tempPath, STORE_PATH);
+  const config = getSupabaseConfig();
+  if (!config) {
+    console.warn('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured.');
+    return;
+  }
+
+  void fetch(`${config.url}/rest/v1/app_store`, {
+    method: 'POST',
+    headers: {
+      apikey: config.key,
+      Authorization: `Bearer ${config.key}`,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates',
+    },
+    body: JSON.stringify([{ id: 'singleton', data }]),
+  }).then(async (response) => {
+    if (!response.ok) {
+      console.error(`Supabase save failed: ${response.status} ${await response.text()}`);
+    }
+  }).catch((error) => {
+    console.error('Supabase save failed.', error);
+  });
 }
 
-let store: StoreData = loadStore();
+let store: StoreData = createSeedStore();
 
 function hashPassword(password: string): { salt: string; hash: string } {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -1104,6 +1140,7 @@ function getAdminMode(): 'env' | 'claimed' | 'unclaimed' {
 }
 
 async function startServer() {
+  store = await loadStore();
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -2665,7 +2702,7 @@ export class ErrorOverlay extends HTMLElement {}
     app.use(vite.middlewares);
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT || 3000);
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Matcha & Macchiatos server running on http://0.0.0.0:${PORT}`);
   });

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: matcha-and-macchiatos
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: APP_URL
+        sync: false
