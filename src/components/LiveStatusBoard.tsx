@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MapPin, Plug } from 'lucide-react';
-import { PASSPORT_SPOTS, STATUS_OPTIONS, formatRelativeTime } from '../data/spots';
+import { PASSPORT_SPOTS, STATUS_OPTIONS, formatRelativeTime } from '../catalog/spots';
 import type { PostCampus, SpotStatusKind, SpotStatusSummary } from '../types';
 
 interface LiveStatusBoardProps {

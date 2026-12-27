@@ -8,7 +8,7 @@ import {
   getCharacterByKey,
   getCharacterProgressText,
   isCharacterUnlocked,
-} from '../data/characters';
+} from '../catalog/characters';
 import { buildKawaiiAvatar3D, getCharacter3DPalette } from '../three/buildKawaiiAvatar3D';
 import type { BuiltAvatar3D } from '../three/buildKawaiiAvatar3D';
 import type { AvatarKey, CharacterKey, CharacterUnlockStats } from '../types';

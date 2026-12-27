@@ -1,5 +1,5 @@
 import { Bell, CheckCheck, Megaphone } from 'lucide-react';
-import { formatRelativeTime } from '../data/spots';
+import { formatRelativeTime } from '../catalog/spots';
 import type { UserNotification } from '../types';
 
 interface NotificationsStripProps {

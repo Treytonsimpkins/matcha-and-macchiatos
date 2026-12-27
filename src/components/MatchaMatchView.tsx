@@ -13,14 +13,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ALL_DRINKS, CAMPUS_DRINKS, MASCOT_IMAGE, MOOD_FILTERS, MYSTERY_CARDS, findDrinkById } from '../data/drinks';
+import { ALL_DRINKS, CAMPUS_DRINKS, MASCOT_IMAGE, MOOD_FILTERS, MYSTERY_CARDS, findDrinkById } from '../catalog/drinks';
 import {
   formatRelativeTime,
   getDailyDrinkIds,
   getDailyMysteryId,
   getMsUntilNext8AM,
   getTodayDateKey,
-} from '../data/spots';
+} from '../catalog/spots';
 import type {
   CampusDrink,
   DailyDeckState,

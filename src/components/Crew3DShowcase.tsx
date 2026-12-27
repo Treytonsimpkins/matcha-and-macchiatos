@@ -6,7 +6,7 @@ import {
   getCharacterByKey,
   getCharacterProgressText,
   isCharacterUnlocked,
-} from '../data/characters';
+} from '../catalog/characters';
 import type { AvatarKey, CharacterKey, CharacterUnlockStats } from '../types';
 
 interface Crew3DShowcaseProps {

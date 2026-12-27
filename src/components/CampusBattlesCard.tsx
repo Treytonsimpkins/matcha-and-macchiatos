@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Trophy, Users } from 'lucide-react';
-import { BATTLE_TEAMS } from '../data/spots';
+import { BATTLE_TEAMS } from '../catalog/spots';
 import type { CampusBattlesState, StudentUser } from '../types';
 
 interface CampusBattlesCardProps {
@@ -16,14 +16,11 @@ export default function CampusBattlesCard({
   onSelectTeam,
   onRequestAuth,
 }: CampusBattlesCardProps) {
-  const [filter, setFilter] = useState<'all' | 'Major' | 'Dorm'>('all');
   const [savingTeam, setSavingTeam] = useState(false);
 
   if (!battles) return null;
 
-  const visible = battles.standings.filter(
-    (row) => filter === 'all' || row.category === filter
-  );
+  const visible = battles.standings;
   const topScore = Math.max(1, ...visible.map((r) => r.spotsVisited));
 
   const cs = battles.standings.find((s) => s.team === 'Computer Science');
@@ -54,7 +51,7 @@ export default function CampusBattlesCard({
             <span>Campus Battles · {battles.monthLabel}</span>
           </p>
           <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1F1A17]">
-            Which major or dorm drinks the most?
+            Which major drinks the most?
           </h3>
           <p className="text-xs sm:text-sm text-[#6B625B]">
             Every study check-in, drink rating, and passport stamp adds a point to your team this
@@ -76,31 +73,14 @@ export default function CampusBattlesCard({
             className="bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg px-3 py-2 text-xs font-medium text-[#1F1A17] focus:border-[#3F5E3A]"
           >
             <option value="" disabled>
-              {user ? 'Pick your team...' : 'Sign in to join a team'}
+              {user ? 'Pick your major...' : 'Sign in to join a team'}
             </option>
             {BATTLE_TEAMS.map((t) => (
               <option key={t.name} value={t.name}>
-                {t.name} ({t.category})
+                {t.name}
               </option>
             ))}
           </select>
-
-          <div className="flex items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
-            {(['all', 'Major', 'Dorm'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  filter === tab
-                    ? 'bg-white text-[#1F1A17] shadow-2xs'
-                    : 'text-[#6B625B] hover:text-[#1F1A17]'
-                }`}
-              >
-                {tab === 'all' ? 'All' : `${tab}s`}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -142,9 +122,6 @@ export default function CampusBattlesCard({
                     #{idx + 1}
                   </span>
                   <span className="font-semibold text-[#1F1A17] truncate">{row.team}</span>
-                  <span className="text-[11px] text-[#6B625B] hidden sm:inline">
-                    {row.category}
-                  </span>
                   {isMine && (
                     <span className="text-[11px] font-semibold text-[#3F5E3A] shrink-0">
                       Your team

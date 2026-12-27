@@ -21,9 +21,9 @@ import {
   getCharacterProgressText,
   isCharacterKey,
   isCharacterUnlocked,
-} from '../data/characters';
-import { MASCOT_IMAGE } from '../data/drinks';
-import { PASSPORT_SPOTS } from '../data/spots';
+} from '../catalog/characters';
+import { MASCOT_IMAGE } from '../catalog/drinks';
+import { PASSPORT_SPOTS } from '../catalog/spots';
 import type {
   AvatarKey,
   CampusBattlesState,
@@ -472,7 +472,7 @@ export default function CoffeePassportView({
         <div className="bg-[#FAF6F0] border border-dashed border-[#CFC9BF] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs sm:text-sm text-[#352E2A]">
             Create or sign into a student account to save your stamps, keep your weekly streak, and
-            represent your major or dorm.
+            represent your major.
           </p>
           <button
             type="button"

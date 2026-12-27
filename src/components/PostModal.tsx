@@ -8,8 +8,8 @@ import {
   getCharacterProgressText,
   getStickerPositionMeta,
   isCharacterUnlocked,
-} from '../data/characters';
-import { CAMPUS_BUILDING_SUGGESTIONS } from '../data/drinks';
+} from '../catalog/characters';
+import { CAMPUS_BUILDING_SUGGESTIONS } from '../catalog/drinks';
 import { compressImageFile, createPost, isSafeHttpUrl, updatePost } from '../lib/api';
 import type {
   CharacterKey,

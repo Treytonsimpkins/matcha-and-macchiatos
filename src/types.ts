@@ -245,7 +245,7 @@ export interface DailyPollState {
 
 export interface BattleStanding {
   team: string;
-  category: 'Major' | 'Dorm';
+  category: 'Major';
   spotsVisited: number;
   members: number;
   color: string;

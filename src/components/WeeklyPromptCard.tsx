@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
-import { MASCOT_IMAGE } from '../data/drinks';
-import { formatRelativeTime } from '../data/spots';
+import { MASCOT_IMAGE } from '../catalog/drinks';
+import { formatRelativeTime } from '../catalog/spots';
 import type { CommunityPost, StudentUser } from '../types';
 import AvatarBadge from './AvatarBadge';
 import MediaImage from './MediaImage';

@@ -15,15 +15,15 @@ import PostModal from './components/PostModal';
 import StudyTimer from './components/StudyTimer';
 import ThisOrThatCard from './components/ThisOrThatCard';
 import WeeklyPromptCard from './components/WeeklyPromptCard';
-import { isCharacterKey } from './data/characters';
-import { CAMPUS_DRINKS, HERO_IMAGE, MASCOT_IMAGE, MYSTERY_CARDS } from './data/drinks';
+import { isCharacterKey } from './catalog/characters';
+import { CAMPUS_DRINKS, HERO_IMAGE, MASCOT_IMAGE, MYSTERY_CARDS } from './catalog/drinks';
 import {
   PASSPORT_SPOTS,
   TOMORROW_TEASER_HINTS,
   getDailyDrinkIds,
   getDailyMysteryId,
   getTodayDateKey,
-} from './data/spots';
+} from './catalog/spots';
 import {
   addPostComment,
   claimDailyQuestBonus,

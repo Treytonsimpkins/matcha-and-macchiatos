@@ -300,7 +300,7 @@ const DRINK_TO_SPOT: Record<string, string> = {
   m3: 'einstein-bse',
   m4: 'buena-vista-cafe',
 };
-const BATTLE_TEAMS: { name: string; category: 'Major' | 'Dorm'; color: string }[] = [
+const BATTLE_TEAMS: { name: string; category: 'Major'; color: string }[] = [
   { name: 'Computer Science', category: 'Major', color: '#3F5E3A' },
   { name: 'Engineering', category: 'Major', color: '#9C542B' },
   { name: 'Architecture', category: 'Major', color: '#2C4B52' },
@@ -308,8 +308,6 @@ const BATTLE_TEAMS: { name: string; category: 'Major' | 'Dorm'; color: string }[
   { name: 'Biology & Pre-Med', category: 'Major', color: '#3D6A42' },
   { name: 'Design & Arts', category: 'Major', color: '#A05B67' },
   { name: 'Humanities', category: 'Major', color: '#5B4B7D' },
-  { name: 'North Dorms', category: 'Dorm', color: '#4E604A' },
-  { name: 'South Dorms', category: 'Dorm', color: '#7A5434' },
 ];
 const VALID_BATTLE_TEAMS = new Set(BATTLE_TEAMS.map((t) => t.name));
 const DAILY_POLLS: { question: string; optionA: string; optionB: string }[] = [
@@ -536,8 +534,6 @@ function inferBattleTeamFromMajor(major: string): string {
   if (lower.includes('bus') || lower.includes('fin') || lower.includes('market')) return 'Business';
   if (lower.includes('bio') || lower.includes('med') || lower.includes('chem') || lower.includes('nurs')) return 'Biology & Pre-Med';
   if (lower.includes('art') || lower.includes('design')) return 'Design & Arts';
-  if (lower.includes('north')) return 'North Dorms';
-  if (lower.includes('south')) return 'South Dorms';
   if (lower.includes('hist') || lower.includes('eng') || lower.includes('psych') || lower.includes('lit')) return 'Humanities';
   return 'Computer Science';
 }
@@ -2140,7 +2136,7 @@ async function startServer() {
     }
     const team = typeof req.body?.battleTeam === 'string' ? req.body.battleTeam.trim() : '';
     if (!VALID_BATTLE_TEAMS.has(team)) {
-      res.status(400).json({ error: 'Select a valid major or dorm team.' });
+      res.status(400).json({ error: 'Select a valid major team.' });
       return;
     }
     user.battleTeam = team;

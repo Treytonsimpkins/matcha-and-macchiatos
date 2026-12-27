@@ -1,6 +1,6 @@
 import { BookOpen, Coffee, Croissant, Leaf, Moon, Sprout } from 'lucide-react';
-import { getCharacterByKey } from '../data/characters';
-import { AVATAR_OPTIONS } from '../data/drinks';
+import { getCharacterByKey } from '../catalog/characters';
+import { AVATAR_OPTIONS } from '../catalog/drinks';
 import type { AvatarKey } from '../types';
 
 interface AvatarBadgeProps {

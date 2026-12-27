@@ -10,7 +10,7 @@ import {
   Gift,
   Sparkles,
 } from 'lucide-react';
-import { getTodayDateKey } from '../data/spots';
+import { getTodayDateKey } from '../catalog/spots';
 import type {
   CafeProgressState,
   DailyDeckState,

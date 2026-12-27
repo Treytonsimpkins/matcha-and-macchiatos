@@ -6,9 +6,9 @@ import {
   getCharacterProgressText,
   isCharacterKey,
   isCharacterUnlocked,
-} from '../data/characters';
-import { AVATAR_OPTIONS } from '../data/drinks';
-import { BATTLE_TEAMS, formatRelativeTime } from '../data/spots';
+} from '../catalog/characters';
+import { AVATAR_OPTIONS } from '../catalog/drinks';
+import { BATTLE_TEAMS, formatRelativeTime } from '../catalog/spots';
 import {
   claimAdminPassword,
   loginAdmin,
@@ -482,7 +482,7 @@ export default function AccountModal({
                 <option value="">Auto-pick from major</option>
                 {BATTLE_TEAMS.map((team) => (
                   <option key={team.name} value={team.name}>
-                    {team.name} ({team.category})
+                    {team.name}
                   </option>
                 ))}
               </select>
@@ -791,7 +791,7 @@ export default function AccountModal({
                   <option value="">Auto-pick from major</option>
                   {BATTLE_TEAMS.map((team) => (
                     <option key={team.name} value={team.name}>
-                      {team.name} ({team.category})
+                      {team.name}
                     </option>
                   ))}
                 </select>

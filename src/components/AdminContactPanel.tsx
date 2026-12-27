@@ -10,7 +10,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { formatRelativeTime } from '../data/spots';
+import { formatRelativeTime } from '../catalog/spots';
 import {
   deleteAdminAnnouncement,
   fetchAdminMembers,

@@ -9,8 +9,8 @@ import {
   Send,
   Trash2,
 } from 'lucide-react';
-import { getCharacterByKey, getStickerPositionMeta } from '../data/characters';
-import { STATUS_OPTIONS, formatRelativeTime } from '../data/spots';
+import { getCharacterByKey, getStickerPositionMeta } from '../catalog/characters';
+import { STATUS_OPTIONS, formatRelativeTime } from '../catalog/spots';
 import { isSafeHttpUrl } from '../lib/api';
 import type { CommunityPost, PostCampus, SpotStatusKind, StudentUser } from '../types';
 import AvatarBadge from './AvatarBadge';
